@@ -1,5 +1,6 @@
 """Compare exported invoice lines against a provider's signed micro-CNY statement."""
 import argparse
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -78,23 +79,43 @@ def lines(obj, provider=False):
     return out, total
 
 
-def verify(export, statement, signature, public_key):
-    raw, report = read(statement), read(export)
+@dataclass(frozen=True)
+class Statement:
+    provider: dict
+    expected: dict
+    total: int
+    digest: str
+    fingerprint: str
+
+
+def signed_statement(statement, signature, public_key):
+    raw = read(statement)
     fingerprint = check_signature(raw, read(signature, 64), read(public_key, 4096))
-    provider, local = [json.loads(x, object_pairs_hook=unique) for x in (raw, report)]
+    provider = json.loads(raw, object_pairs_hook=unique)
     expected, total = lines(provider, True)
-    actual, recorded = lines(local)
     if (provider["Format"] != "InferShift/Invoice/v1" or provider["Currency"] != "CNY"
-            or set(provider) != {"Format", "Currency", "Tenant", "Scope", "ThroughDay", "Days", "Invoices"}
-            or any(local[k] != provider[k] for k in ("Tenant", "Scope", "ThroughDay", "Days"))
+            or set(provider) != {"Format", "Currency", "Tenant", "Scope", "ThroughDay", "Days", "Invoices"}):
+        raise ValueError("invalid provider statement format")
+    return Statement(provider, expected, total, sha256(raw).hexdigest(), fingerprint)
+
+
+def compare(statement, report):
+    local = json.loads(report, object_pairs_hook=unique)
+    actual, recorded = lines(local)
+    expected = statement.expected
+    if (any(local[k] != statement.provider[k] for k in ("Tenant", "Scope", "ThroughDay", "Days"))
             or type(local["Version"]) is not int or not 0 <= local["Version"] <= MAX):
         raise ValueError("inconsistent project, version, period or format")
     return dict(state="MATCH" if expected == actual else "DIFFERENT", tenant=local["Tenant"],
                 scope=local["Scope"], throughDay=local["ThroughDay"], version=local["Version"],
-                providerSHA256=sha256(raw).hexdigest(), reportSHA256=sha256(report).hexdigest(),
-                publicKeySHA256=fingerprint, totalMicros=total, recordedMicros=recorded,
+                providerSHA256=statement.digest, reportSHA256=sha256(report).hexdigest(),
+                publicKeySHA256=statement.fingerprint, totalMicros=statement.total, recordedMicros=recorded,
                 missing=sorted(expected.keys() - actual.keys()), unexpected=sorted(actual.keys() - expected.keys()),
                 changed=sorted(k for k in expected.keys() & actual.keys() if expected[k] != actual[k]))
+
+
+def verify(export, statement, signature, public_key):
+    return compare(signed_statement(statement, signature, public_key), read(export))
 
 
 def main():

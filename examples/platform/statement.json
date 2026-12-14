@@ -1,0 +1,12 @@
+{
+  "Format": "InferShift/Invoice/v1",
+  "Currency": "CNY",
+  "Tenant": "team",
+  "Scope": "chat-prod",
+  "ThroughDay": 20001,
+  "Days": 30,
+  "Invoices": [
+    {"ID": "a", "Cluster": "east", "Day": 20000, "ComputeMicros": 400000, "NetworkMicros": 100000, "StorageMicros": 3000},
+    {"ID": "b", "Cluster": "west", "Day": 20001, "ComputeMicros": 300000, "NetworkMicros": 0, "StorageMicros": 0}
+  ]
+}
