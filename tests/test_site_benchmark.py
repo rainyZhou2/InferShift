@@ -30,6 +30,10 @@ def wire(data):
 
 
 class SSE(Engine):
+    # Send each token immediately. Nagle can otherwise batch the 8 ms frames
+    # behind a delayed ACK, hiding their spacing from the TLS client.
+    disable_nagle_algorithm = True
+
     def do_POST(self):
         if self.path != "/v1/completions" or self.headers.get("Authorization") != "Bearer isolated":
             self.send_error(400)
