@@ -1,0 +1,14 @@
+modes: [gateway]
+credentialsPrefix: region-b
+config:
+  Endpoints: ["https://regional-etcd.invalid:2379"]
+  Audience: gw-b
+  ReconcilerURI: spiffe://infershift/reconciler-b
+  IngressURI: spiffe://infershift/ingress-b
+  Routes:
+    gw-b/chat-b/chat:
+      Scope: chat-prod
+      Config: config-1
+      RequireProof: true
+      MaxRPS: 100
+      MaxInFlight: 500

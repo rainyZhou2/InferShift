@@ -1,0 +1,94 @@
+{{- $name := printf "%s-site" .Release.Name -}}
+{{- $claims := list .Values.nodesClaim .Values.sealedClaim .Values.outputClaim .Values.inboxClaim -}}
+{{- if or (ne (len (uniq $claims)) 4) (not .Values.egressCIDRs) (lt (int .Values.interval) 1) (gt (int .Values.interval) 30) -}}
+{{- fail "four separate claims, HTTPS egress ranges and interval 1..30 are required" -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: pool
+        image: {{ .Values.image | quote }}
+        args:
+        - --config
+        - /config/pool.json
+        - --credentials
+        - /auth
+        - --nodes
+        - /nodes
+        - --sealed
+        - /sealed
+        - --inbox
+        - /inbox
+        - --output
+        - /output
+        - --interval
+        - {{ .Values.interval | quote }}
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities: {drop: [ALL]}
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+        readinessProbe:
+          exec:
+            command: ["python3","-B","-c","import json,sys,time; m=json.load(open('/output/sample.json')); sys.exit(0 if 0<=time.time()-m['At']<45 and m['Healthy'] else 1)"]
+          periodSeconds: 5
+          timeoutSeconds: 3
+        volumeMounts:
+        - {name: config, mountPath: /config, readOnly: true}
+        - {name: auth, mountPath: /auth, readOnly: true}
+        - {name: nodes, mountPath: /nodes, readOnly: true}
+        - {name: sealed, mountPath: /sealed, readOnly: true}
+        - {name: output, mountPath: /output}
+        - {name: inbox, mountPath: /inbox}
+      volumes:
+      - name: config
+        configMap: {name: {{ .Values.configMap | quote }}}
+      - name: auth
+        secret: {secretName: {{ .Values.credentialsSecret | quote }}, defaultMode: 0440}
+      {{- range $i,$n := list "nodes" "sealed" "output" "inbox" }}
+      - name: {{ $n }}
+        persistentVolumeClaim:
+          claimName: {{ index $claims $i | quote }}
+          readOnly: {{ lt $i 2 }}
+      {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector:
+    matchLabels: {app: {{ $name }}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+  - ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+  - ports: [{protocol: TCP, port: {{ .Values.port }}}]
+    to:
+    {{- range .Values.egressCIDRs }}
+    {{- if hasSuffix "/0" . }}{{ fail "unbounded egress is forbidden" }}{{ end }}
+    - ipBlock: {cidr: {{ . | quote }}}
+    {{- end }}

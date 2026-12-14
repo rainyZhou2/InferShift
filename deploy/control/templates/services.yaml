@@ -1,0 +1,231 @@
+{{- $v := .Values -}}
+{{- $base := .Release.Name | trunc 43 | trimSuffix "-" -}}
+{{- $dedicated := has "signer" $v.modes -}}
+{{- if $v.config.SignerURL }}{{ fail "SignerURL is generated for the in-cluster signer" }}{{ end -}}
+{{- if $dedicated -}}
+{{- if or (not (has "dispatcher" $v.modes)) (empty $v.config.SignerURI) (empty $v.config.ControllerURI) (empty $v.allowedGateways) (eq $v.config.SignerURI $v.config.ControllerURI) }}{{ fail "signer requires dispatcher, distinct identities and gateway network" }}{{ end -}}
+{{- $_ := set $v.config "SignerURL" (printf "https://%s-signer:8443" $base) -}}
+{{- else if and $v.config.SignerURI (not (has "gateway" $v.modes)) }}{{ fail "SignerURI requires a signer or regional gateway" }}{{ end -}}
+{{- $recover := or $v.config.RecoveryReviewer $v.config.RecoveryDigest -}}
+{{- if and $recover (or $v.config.Guarded (empty $v.config.RecoveryReviewer) (empty $v.config.RecoveryDigest)) }}{{ fail "recovery requires a reviewer, report digest and Guarded=false" }}{{ end -}}
+{{- if lt (int $v.replicas) 3 }}{{ fail "at least three replicas are required" }}{{ end -}}
+{{- if and (has "edge" $v.modes) (or (ne (len $v.modes) 1) (not $v.config.Guarded) (empty $v.config.Edge) (empty $v.allowedGateways)) }}{{ fail "edge requires an isolated deployment, configuration and explicit Guarded" }}{{ end -}}
+{{- if and (has "gateway" $v.modes) (ne (len $v.modes) 1) }}{{ fail "deploy the region separately" }}{{ end -}}
+{{- if and (has "dispatcher" $v.modes) (empty $v.config.Gateways) }}{{ fail "dispatcher needs gateway endpoints" }}{{ end -}}
+{{- if and (has "api" $v.modes) $v.config.Guarded (not (has "dispatcher" $v.modes)) }}{{ fail "guarded API needs dispatcher" }}{{ end -}}
+{{- if and $v.alerts.endpoint (or (empty $v.alerts.allowedCIDRs) (not (has "planner" $v.modes)) (not (regexMatch "^https://[A-Za-z0-9.-]+:8443$" $v.alerts.endpoint))) }}{{ fail "alerts require an HTTPS host on port 8443, allowed CIDRs and a planner" }}{{ end -}}
+{{- if and $v.oidc.enabled (or (empty $v.oidc.allowedCIDRs) (not (has "api" $v.modes))) }}{{ fail "OIDC requires API and explicit provider networks" }}{{ end -}}
+{{- if and $v.channels.enabled (or (empty $v.channels.allowedCIDRs) (not (has "planner" $v.modes)) (not (has "api" $v.modes))) }}{{ fail "channels require API, planner and explicit provider networks" }}{{ end -}}
+{{- range $mode := $v.modes }}
+{{- $oidc := and (eq $mode "api") $v.oidc.enabled }}
+{{- $channels := and (or (eq $mode "api") (eq $mode "planner")) $v.channels.enabled }}
+{{- if not (has $mode (list "api" "gateway" "planner" "dispatcher" "signer" "edge")) }}{{ fail "invalid role" }}{{ end -}}
+{{- $name := printf "%s-%s" ($.Release.Name | trunc 43 | trimSuffix "-") $mode }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+data:
+  config.json: {{ $v.config | toJson | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ $v.replicas }}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 1}
+  template:
+    metadata:
+      labels: {app: {{ $name }}, component: {{ $mode }}}
+      annotations:
+        checksum/config: {{ $v.config | toJson | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ ternary 150 60 (eq $mode "edge") }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          minDomains: 3
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app: {{ $name }}}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {app: {{ $name }}}
+      containers:
+        - name: {{ $mode }}
+          image: {{ $v.image | quote }}
+          args: ["-mode", {{ $mode | quote }}, "-probes", ":9090"{{ if $oidc }}, "-oidc", "/run/infershift"{{ end }}{{ if $channels }}, "-channels", "/run/infershift/channels.json"{{ end }}{{ if or $oidc $channels }}, "-provider-ca", "/run/infershift/provider-ca.crt"{{ end }}{{ if eq $mode "api" }}, "-web", "/console"{{ end }}{{ if and $v.alerts.endpoint (or (eq $mode "api") (eq $mode "planner")) }}, "-alert-sink", {{ $v.alerts.endpoint | quote }}{{ end }}]
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: health, containerPort: 9090}
+          startupProbe:
+            httpGet: {path: /startupz, port: health}
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 45
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: {path: /livez, port: health}
+            periodSeconds: 10
+          {{- if and $v.renewalResources (has $mode (list "dispatcher" "signer" "gateway")) }}
+          resources: {{ $v.renewalResources | toJson }}
+          {{- else }}
+          resources: {{ $v.resources | toJson }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: credentials, mountPath: /run/infershift, readOnly: true}
+            - {name: config, mountPath: /etc/infershift, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: {{ $name }}}
+        - name: credentials
+          secret:
+            secretName: {{ $v.credentialsPrefix }}-{{ $mode }}
+            defaultMode: 288
+            items:
+              - {key: tls.crt, path: service/tls.crt}
+              - {key: tls.key, path: service/tls.key}
+              - {key: ca.crt, path: service/ca.crt}
+              - {key: etcd.crt, path: etcd/tls.crt}
+              - {key: etcd.key, path: etcd/tls.key}
+              - {key: etcd-ca.crt, path: etcd/ca.crt}
+              {{- if or $oidc $channels }}
+              - {key: provider-ca.crt, path: provider-ca.crt}
+              {{- end }}
+              {{- if $oidc }}
+              - {key: oidc.json, path: oidc.json}
+              - {key: oidc.pub, path: oidc.pub}
+              {{- end }}
+              {{- if $channels }}
+              - {key: channels.json, path: channels.json}
+              {{- end }}
+              {{- if $recover }}
+              - {key: reviewer.pub, path: reviewer.pub}
+              - {key: review.json, path: review.json}
+              - {key: approval.json, path: approval.json}
+              - {key: writer-fence.json, path: writer-fence.json}
+              {{- if or (eq $mode "planner") (eq $mode "api") }}
+              - {key: issuer.pub, path: issuer.pub}
+              {{- end }}
+              {{- end }}
+              {{- if eq $mode "api" }}
+              - {key: identity.pub, path: identity.pub}
+              {{- else if and (eq $mode "dispatcher") $dedicated }}
+              - {key: issuer.pub, path: issuer.pub}
+              {{- else if or (eq $mode "signer") (eq $mode "dispatcher") }}
+              - {key: issuer.key, path: issuer.key}
+              {{- else if eq $mode "edge" }}
+              - {key: control-token, path: control/token}
+              {{- range $role := list "regional" "control" }}
+              - {key: {{ $role }}.crt, path: {{ $role }}/tls.crt}
+              - {key: {{ $role }}.key, path: {{ $role }}/tls.key}
+              - {key: {{ $role }}-ca.crt, path: {{ $role }}/ca.crt}
+              {{- end }}
+              {{- else if eq $mode "gateway" }}
+              - {key: issuer.pub, path: issuer.pub}
+              {{- end }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: {{ $name }}}
+{{- if or (eq $mode "api") (eq $mode "gateway") (eq $mode "edge") (eq $mode "signer") }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: {app: {{ $name }}}
+  ports:
+    - {name: https, port: 8443, targetPort: https}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector:
+    matchLabels: {app: {{ $name }}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports: [{port: 9090}]
+    {{- if or (eq $mode "api") (eq $mode "gateway") (eq $mode "edge") }}
+    {{- range $cidr := $v.allowedClients }}
+    - from: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 8443}]
+    {{- end }}
+    {{- end }}
+    {{- if eq $mode "signer" }}
+    - from: [{podSelector: {matchLabels: {app: {{ $base }}-dispatcher}}}]
+      ports: [{port: 8443}]
+    {{- end }}
+  egress:
+    {{- if and $dedicated (eq $mode "dispatcher") }}
+    - to: [{podSelector: {matchLabels: {app: {{ $base }}-signer}}}]
+      ports: [{port: 8443}]
+    {{- end }}
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    {{- range $cidr := $v.allowedEtcd }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 2379}]
+    {{- end }}
+    {{- if $oidc }}
+    {{- range $cidr := $v.oidc.allowedCIDRs }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 443}]
+    {{- end }}
+    {{- end }}
+    {{- if and $channels (eq $mode "planner") }}
+    {{- range $cidr := $v.channels.allowedCIDRs }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 443}, {port: 465}]
+    {{- end }}
+    {{- end }}
+    {{- if and (eq $mode "planner") $v.alerts.endpoint }}
+    {{- range $cidr := $v.alerts.allowedCIDRs }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 8443}]
+    {{- end }}
+    {{- end }}
+    {{- if or (eq $mode "dispatcher") (eq $mode "signer") (eq $mode "edge") }}
+    {{- range $cidr := $v.allowedGateways }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 8443}]
+    {{- end }}
+    {{- end }}
+{{- end }}

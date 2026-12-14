@@ -1,0 +1,128 @@
+{{- $name := printf "%s-bridge" .Release.Name -}}
+{{- if or (lt (int .Values.replicas) 2) (not .Values.egressCIDRs) (not (hasPrefix "https://" .Values.endpoint)) }}
+{{- fail "two replicas, explicit egress ranges and an HTTPS origin are required" -}}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  clusterIP: None
+  selector: {app: {{ $name }}}
+  ports: [{name: identity, port: 8443}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+spec:
+  serviceName: {{ $name }}
+  replicas: {{ .Values.replicas }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app: {{ $name }}}
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: observer
+          image: {{ .Values.image | quote }}
+          args:
+            - --endpoint
+            - {{ .Values.endpoint | quote }}
+            - --inbox
+            - /events
+            - --credentials
+            - /auth
+            - --db
+            - /state/bridge.db
+            {{- if .Values.gateway }}
+            - --gateway
+            {{- end }}
+          startupProbe:
+            exec:
+              command: ["python3","-B","-m","workers.bridge","--db","/state/bridge.db","--probe","live"]
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: ["python3","-B","-m","workers.bridge","--db","/state/bridge.db","--probe","live"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command: ["python3","-B","-m","workers.bridge","--db","/state/bridge.db","--probe","ready"]
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 2
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: auth, readOnly: true, mountPath: /auth}
+            - {name: events, readOnly: true, mountPath: /events}
+            - {name: state, mountPath: /state}
+      volumes:
+        - name: auth
+          secret:
+            secretName: {{ .Values.credentialsSecret }}
+            defaultMode: 0440
+        - name: events
+          persistentVolumeClaim:
+            claimName: {{ .Values.inboxClaim }}
+            readOnly: true
+  volumeClaimTemplates:
+    - metadata: {name: state}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: {{ .Values.storage }}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: {{ $name }}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector:
+    matchLabels: {app: {{ $name }}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+      to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+    - ports: [{protocol: TCP, port: {{ .Values.port }}}]
+      to:
+      {{- range .Values.egressCIDRs }}
+      {{- if hasSuffix "/0" . }}{{ fail "wide egress is forbidden" }}{{ end }}
+        - ipBlock: {cidr: {{ . | quote }}}
+      {{- end }}

@@ -1,0 +1,6 @@
+# Replace gateway and network ranges with site values. Keep Guarded off until approved.
+modes: [api, planner, dispatcher, signer]
+config:
+  SignerURI: spiffe://infershift/signer
+  Gateways:
+    gw-b: https://gw-b.invalid:8443

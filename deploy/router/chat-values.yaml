@@ -1,0 +1,21 @@
+# Overlay for template validation only. Replace origins, identities, names,
+# limits and artifact digests with independently verified site values.
+config:
+  Regional:
+    Clients:
+      "spiffe://infershift/upstream":
+        Chat: true
+        Affinity: true
+        MaxPools: 1
+        TokenizerDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        Tools: ["lookup"]
+        MaxImages: 2
+    Backends:
+      replica-a:
+        Aliases: ["model-1-v1"]
+        Chat:
+          ServedModel: model-1-v1
+          TemplateDigest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ContextTokens: 8192
+          ImageTokens: 2048
+          Tools: true

@@ -1,0 +1,33 @@
+image: registry.invalid/infershift:1.0.0-rc.7
+replicas: 3
+oidc:
+  enabled: false
+  allowedCIDRs: []
+channels:
+  enabled: false
+  allowedCIDRs: []
+alerts:
+  endpoint: ""
+  allowedCIDRs: []
+modes: [api, planner]
+credentialsPrefix: infershift
+allowedClients: ["192.0.2.0/24"]
+allowedEtcd: ["198.51.100.0/24"]
+allowedGateways: ["203.0.113.0/24"]
+config:
+  Endpoints: ["https://etcd-1.invalid:2379", "https://etcd-2.invalid:2379", "https://etcd-3.invalid:2379"]
+  Guarded: false
+  Trust: 1
+  Rate: 20
+  ClockErrorMS: 100
+  Issuer: management
+  KeyID: key-1
+  TokenIssuer: https://identity.invalid
+  Audience: ""
+  ControllerURI: spiffe://infershift/dispatcher
+  IngressURI: ""
+  Gateways: {}
+  Routes: {}
+resources:
+  requests: {cpu: 250m, memory: 128Mi}
+  limits: {cpu: "2", memory: 512Mi}

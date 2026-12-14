@@ -1,0 +1,128 @@
+{{- $v := .Values -}}
+{{- $name := printf "%s-router" (.Release.Name | trunc 50 | trimSuffix "-") }}
+{{- if $v.config.Guarded }}
+{{- if lt (int $v.replicas) 3 }}{{ fail "at least three replicas required" }}{{ end }}
+{{- if eq $v.config.Regional.PlanID "replace-before-deploy" }}{{ fail "supply a guarded plan ID" }}{{ end }}
+{{- if or (empty $v.credentialsSecret) (empty $v.clients) (empty $v.etcd) (empty $v.upstreams) (empty $v.config.Regional.Backends) (empty $v.config.Regional.Clients) }}{{ fail "credentials, client and endpoint allowlists are required" }}{{ end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+data:
+  config.json: {{ $v.config | toJson | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ $v.replicas }}
+  selector: {matchLabels: {app: {{ $name }}}}
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 1}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+      annotations:
+        checksum/config: {{ $v.config | toJson | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 150
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          minDomains: 3
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: {matchLabels: {app: {{ $name }}}}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: {matchLabels: {app: {{ $name }}}}
+      containers:
+        - name: router
+          image: {{ $v.image | quote }}
+          command: ["/router"]
+          ports:
+            - {name: https, containerPort: 8443}
+            - {name: health, containerPort: 9090}
+          livenessProbe:
+            httpGet: {path: /livez, port: health}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+            timeoutSeconds: 2
+            periodSeconds: 3
+          resources: {{ $v.resources | toJson }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: credentials, mountPath: /run/infershift, readOnly: true}
+            - {name: config, mountPath: /etc/infershift, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: {{ $name }}}
+        - name: credentials
+          secret:
+            secretName: {{ $v.credentialsSecret }}
+            defaultMode: 288
+            items:
+              - {key: token, path: control/token}
+              {{- range $role := list "etcd" "control" "gateway" "engine" "service" }}
+              - {key: {{ $role }}.crt, path: {{ $role }}/tls.crt}
+              - {key: {{ $role }}.key, path: {{ $role }}/tls.key}
+              - {key: {{ $role }}-ca.crt, path: {{ $role }}/ca.crt}
+              {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: {app: {{ $name }}}
+  ports: [{name: https, port: 8443, targetPort: https}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app: {{ $name }}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  podSelector: {matchLabels: {app: {{ $name }}}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+      ports: [{port: 9090}]
+    {{- range $cidr := $v.clients }}
+    - from: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 8443}]
+    {{- end }}
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    {{- range $cidr := $v.etcd }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 2379}]
+    {{- end }}
+    {{- range $cidr := $v.upstreams }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 8443}]
+    {{- end }}
+{{- end }}

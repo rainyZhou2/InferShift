@@ -1,0 +1,29 @@
+[Unit]
+Description=InferShift hardware inventory (local read-only)
+After=local-fs.target
+RequiresMountsFor=/var/lib/infershift/nodes
+
+[Service]
+Type=simple
+User=infershift
+Group=infershift
+SupplementaryGroups=video
+WorkingDirectory=/opt/infershift
+ExecStart=/usr/bin/python3 -B -m workers.site node --config /etc/infershift/node.json --credentials /etc/infershift/node-auth --nodes /var/lib/infershift/nodes --interval 5
+Restart=on-failure
+TimeoutStopSec=12
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/infershift/nodes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=32
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

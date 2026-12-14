@@ -1,0 +1,178 @@
+{{- $name := printf "%s-agent" .Release.Name -}}
+{{- $account := printf "%s-fenced" $name -}}
+{{- $role := printf "%s-%s" .Release.Namespace $name -}}
+{{- if and .Values.apply (or (not .Values.images) (not .Values.podCIDRs) (eq .Values.workloadNamespace .Release.Namespace)) -}}
+{{- fail "apply requires a separate workload namespace, allowed images and podCIDRs" -}}
+{{- end -}}
+{{- if and .Values.prometheusURL .Values.siteOutputClaim }}{{ fail "choose only one telemetry source" }}{{ end }}
+{{- if and .Values.prometheusURL (or (not .Values.prometheusSecret) (eq .Values.prometheusSecret .Values.credentialsSecret)) -}}
+{{- fail "prometheusURL requires a separate prometheusSecret" -}}
+{{- end -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $account }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $role }}
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [kube-system]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $role }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $role }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $role }}
+  namespace: {{ .Values.workloadNamespace }}
+rules:{{ if and (or .Values.prometheusURL .Values.siteOutputClaim) (not .Values.apply) }} []{{ end }}
+  {{- if not (or .Values.prometheusURL .Values.siteOutputClaim) }}
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [infershift-telemetry]
+    verbs: [get]
+  {{- end }}
+  {{- if .Values.apply }}
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [get, create, patch]
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, create]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $role }}
+  namespace: {{ .Values.workloadNamespace }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $account }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $role }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 1, maxSurge: 0}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+    spec:
+      serviceAccountName: {{ $account }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {app: {{ $name }}}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: {{ .Values.topologyKey | quote }}
+          minDomains: 2
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app: {{ $name }}}
+      containers:
+        - name: agent
+          image: {{ .Values.image | quote }}
+          command: ["/agent"]
+          ports: [{name: probes, containerPort: 8091}]
+          startupProbe:
+            httpGet: {path: /startup, port: probes}
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet: {path: /live, port: probes}
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /ready, port: probes}
+            periodSeconds: 5
+            failureThreshold: 2
+          resources: {{ .Values.resources | toJson }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: CLUSTER_ID, value: {{ .Values.clusterID | quote }}}
+            - {name: CONTROL_URL, value: {{ .Values.controlURL | quote }}}
+            - {name: NAMESPACE, value: {{ .Values.workloadNamespace | quote }}}
+            - {name: INFERSHIFT_APPLY, value: {{ .Values.apply | quote }}}
+            - {name: ALLOWED_IMAGES, value: {{ join "," .Values.images | quote }}}
+            {{- if .Values.siteOutputClaim }}
+            - {name: INFERSHIFT_SITE_DIR, value: /site}
+            {{- end }}
+            - {name: PROMETHEUS_URL, value: {{ .Values.prometheusURL | quote }}}
+            - {name: INFERSHIFT_RUNTIMES, value: {{ .Values.runtimes | toJson | quote }}}
+            - {name: POD_CIDRS, value: {{ join "," .Values.podCIDRs | quote }}}
+          volumeMounts:
+            {{- if .Values.siteOutputClaim }}
+            - {name: site-output, mountPath: /site, readOnly: true}
+            {{- end }}
+            - {name: credentials, mountPath: /etc/infershift, readOnly: true}
+            {{- if .Values.prometheusURL }}
+            - {name: metrics, mountPath: /etc/infershift-metrics, readOnly: true}
+            {{- end }}
+      volumes:
+        {{- if .Values.siteOutputClaim }}
+        - name: site-output
+          persistentVolumeClaim: {claimName: {{ .Values.siteOutputClaim | quote }}, readOnly: true}
+        {{- end }}
+        {{- if .Values.prometheusURL }}
+        - name: metrics
+          secret:
+            secretName: {{ .Values.prometheusSecret | quote }}
+        {{- end }}
+        - name: credentials
+          secret:
+            secretName: {{ .Values.credentialsSecret | quote }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: {{ $name }}}

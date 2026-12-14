@@ -1,0 +1,13 @@
+image: registry.invalid/infershift-site:1.0.0-rc.7
+configMap: site-config
+credentialsSecret: site-read
+nodesClaim: site-nodes
+sealedClaim: site-sealed
+outputClaim: site-output
+inboxClaim: site-bridge
+interval: 2
+port: 443
+egressCIDRs: [192.0.2.1/32]
+resources:
+  requests: {cpu: 100m, memory: 96Mi}
+  limits: {cpu: "2", memory: 1Gi}

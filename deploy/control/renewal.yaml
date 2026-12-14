@@ -1,0 +1,5 @@
+# Opt in on the management and regional releases after checking node capacity.
+# Other roles keep the general resources settings. Guarded is unchanged.
+renewalResources:
+  requests: {cpu: "2", memory: 512Mi}
+  limits: {cpu: "2", memory: 512Mi}

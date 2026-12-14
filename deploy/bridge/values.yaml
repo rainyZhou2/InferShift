@@ -1,0 +1,12 @@
+image: registry.invalid/infershift-bridge:1.0.0-rc.7
+endpoint: https://management.invalid:8443
+port: 8443
+gateway: false
+replicas: 2
+credentialsSecret: infershift-observer
+inboxClaim: infershift-events
+egressCIDRs: ["192.0.2.0/24"]
+storage: 5Gi
+resources:
+  requests: {cpu: 200m, memory: 256Mi}
+  limits: {cpu: "2", memory: 1Gi}

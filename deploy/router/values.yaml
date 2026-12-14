@@ -1,0 +1,41 @@
+image: registry.invalid/infershift:1.0.0-rc.7
+replicas: 3
+credentialsSecret: infershift-router
+clients: ["192.0.2.0/24"]
+etcd: ["198.51.100.0/24"]
+upstreams: ["203.0.113.0/24"]
+resources:
+  requests: {cpu: 250m, memory: 256Mi}
+  limits: {cpu: "2", memory: 1Gi}
+config:
+  Guarded: false
+  Endpoints: ["https://regional-etcd.invalid:2379"]
+  Control: https://management-api.invalid:8443
+  Gateway: https://regional-gateway.invalid:8443
+  ClockErrorMS: 100
+  Regional:
+    Domain: team/chat-prod/
+    PlanID: follow
+    Ingress: gw-b
+    OperatorURI: spiffe://infershift/operations
+    Slots: 16
+    Queue: 32
+    Clients:
+      "spiffe://infershift/upstream":
+        Class: chat
+        Origin: source
+        Version: v1
+        Mode: unified
+        Model: model-1
+        Prefix: ""
+    Backends:
+      replica-a:
+        URL: https://engine.invalid:8443
+        Cluster: region-b
+        Model: model-1
+        Stage: unified
+        Version: v1
+        Config: config-1
+        Pool: chat-b
+        Engine: vllm
+        Revision: 2

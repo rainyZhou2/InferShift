@@ -1,0 +1,18 @@
+modes: [edge]
+config:
+  Endpoints: ["https://edge-store.invalid:2379"]
+  Edge:
+    Domain: team/chat-prod/
+    Control: https://management.invalid:8443
+    Class: chat
+    Anchor: gw-b
+    Slots: 64
+    AuditURI: spiffe://infershift/operations
+    Sites:
+      gw-b: https://router-b.invalid:8443
+      gw-c: https://router-c.invalid:8443
+    Clients:
+      spiffe://infershift/application:
+        ID: customer
+        RPS: 30
+        Daily: 100000

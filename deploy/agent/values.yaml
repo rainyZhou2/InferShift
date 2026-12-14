@@ -1,0 +1,16 @@
+image: registry.invalid/infershift:1.0.0-rc.7
+topologyKey: topology.kubernetes.io/zone
+clusterID: unconfigured
+controlURL: https://control.invalid
+credentialsSecret: infershift-agent
+workloadNamespace: inference
+apply: false
+images: []
+runtimes: []
+siteOutputClaim: ""
+prometheusURL: ""
+prometheusSecret: ""
+podCIDRs: []
+resources:
+  requests: {cpu: 100m, memory: 64Mi}
+  limits: {cpu: "1", memory: 256Mi}
