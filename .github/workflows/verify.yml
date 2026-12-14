@@ -36,6 +36,7 @@ jobs:
           go get go.etcd.io/etcd/etcdutl/v3@v3.6.5
           go build -o "$RUNNER_TEMP/etcdutl" go.etcd.io/etcd/etcdutl/v3
       - run: PATH="$RUNNER_TEMP:$PATH" make integration live-console load-local ETCD_BIN="$RUNNER_TEMP/etcd"
+      - run: PATH="$RUNNER_TEMP:$PATH" make fault-matrix ETCD_BIN="$RUNNER_TEMP/etcd"
       - run: ETCD_BIN="$RUNNER_TEMP/etcd" go test -race -count=1 -run Atomic ./internal/control ./internal/edge ./internal/planner
       - run: INFERSHIFT_SCALE_BROWSER=1 make atomic-scale ETCD_BIN="$RUNNER_TEMP/etcd"
       - run: make soak-local ETCD_BIN="$RUNNER_TEMP/etcd" STATUS="$RUNNER_TEMP/soak.json" SOAK_ARGS="--duration 30 --interval 10"

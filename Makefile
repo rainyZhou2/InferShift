@@ -1,7 +1,10 @@
 .DEFAULT_GOAL := build
 PYTHON ?= python3
 ETCD_BIN ?= $(shell command -v etcd)
-.PHONY: build check replay integration build-web lab ui-test live-console load-local
+.PHONY: build check replay integration build-web lab ui-test live-console load-local fault-matrix
+
+fault-matrix:
+	@ETCD_BIN="$(ETCD_BIN)" $(PYTHON) -B tools/fault_matrix.py
 
 build-web:
 	npm --prefix web ci --no-audit --no-fund
