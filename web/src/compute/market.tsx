@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState } from "react";
 import { Boxes, Package, Plus, Search } from "lucide-react";
 import { type Context } from "../api";
@@ -49,12 +50,12 @@ export function Catalog({
     position = Math.min(page, pages - 1);
   return (
     <Panel
-      title="项目模型市场"
+      title={tr("项目模型市场")}
       action={
         operator && (
           <button onClick={publish}>
             <Plus />
-            登记版本
+            {tr("登记版本")}
           </button>
         )
       }
@@ -63,9 +64,9 @@ export function Catalog({
         <div className="search">
           <Search size={15} />
           <input
-            aria-label="搜索模型市场"
+            aria-label={tr("搜索模型市场")}
             value={query}
-            placeholder="搜索模型、版本或镜像摘要"
+            placeholder={tr("搜索模型、版本或镜像摘要")}
             onChange={(e) => {
               search(e.target.value);
               toPage(0);
@@ -73,14 +74,14 @@ export function Catalog({
           />
         </div>
         <select
-          aria-label="筛选市场引擎"
+          aria-label={tr("筛选市场引擎")}
           value={engine}
           onChange={(e) => {
             setEngine(e.target.value);
             toPage(0);
           }}
         >
-          <option value="">所有引擎</option>
+          <option value="">{tr("所有引擎")}</option>
           {data.Engines.map((e) => (
             <option value={e.Name} key={e.Name}>
               {e.Title}
@@ -88,39 +89,43 @@ export function Catalog({
           ))}
         </select>
         <select
-          aria-label="市场服务阶段"
+          aria-label={tr("市场服务阶段")}
           value={stage}
           onChange={(e) => {
             setStage(e.target.value);
             toPage(0);
           }}
         >
-          <option value="unified">统一推理</option>
+          <option value="unified">{tr("统一推理")}</option>
           <option value="prefill">Prefill</option>
           <option value="decode">Decode</option>
         </select>
         <select
-          aria-label="市场目标集群"
+          aria-label={tr("市场目标集群")}
           value={cluster}
           onChange={(e) => {
             setCluster(e.target.value);
             toPage(0);
           }}
         >
-          <option value="">所有集群</option>
+          <option value="">{tr("所有集群")}</option>
           {cluster && !sites.some((s) => s.Cluster === cluster) && (
             <option value={cluster} disabled>
-              {cluster} · 已失效
+              {cluster}
+              {tr(" · 已失效")}
             </option>
           )}
           {sites.map((c) => (
             <option key={c.Cluster}>{c.Cluster}</option>
           ))}
         </select>
-        <small>{filtered.length} 个版本</small>
+        <small>
+          {filtered.length}
+          {tr(" 个版本")}
+        </small>
       </div>
       {!filtered.length ? (
-        <Empty>没有符合条件的模型版本</Empty>
+        <Empty>{tr("没有符合条件的模型版本")}</Empty>
       ) : (
         <div className="modelCatalog">
           {filtered.slice(position * 12, (position + 1) * 12).map((a) => {
@@ -153,34 +158,40 @@ export function Catalog({
                   </div>
                 </div>
                 <div className="catalogSummary">
-                  <b>{matches.length} 个可选集群</b>
-                  <small>{index.get(key) || 0} 个已预留部署</small>
+                  <b>
+                    {matches.length}
+                    {tr(" 个可选集群")}
+                  </b>
+                  <small>
+                    {index.get(key) || 0}
+                    {tr(" 个已预留部署")}
+                  </small>
                 </div>
                 <div>
                   {products.length
                     ? products.join(" · ")
-                    : "当前阶段无匹配资源"}
+                    : tr("当前阶段无匹配资源")}
                 </div>
                 <details>
-                  <summary>镜像与制品摘要</summary>
+                  <summary>{tr("镜像与制品摘要")}</summary>
                   <code>{a.Image}</code>
                   {a.WeightsDigest && (
                     <>
-                      <small>权重</small>
+                      <small>{tr("权重")}</small>
                       <code>{a.WeightsDigest}</code>
-                      <small>分词器</small>
+                      <small>{tr("分词器")}</small>
                       <code>{a.TokenizerDigest}</code>
                     </>
                   )}
                 </details>
                 {operator && (
                   <button
-                    aria-label={"部署 " + a.Model + " / " + a.Version}
+                    aria-label={tr("部署 ") + a.Model + " / " + a.Version}
                     disabled={!matches.length}
                     onClick={() => launch(key, matches[0].Cluster, stage)}
                   >
                     <Boxes />
-                    部署此版本
+                    {tr("部署此版本")}
                   </button>
                 )}
               </article>
@@ -190,13 +201,15 @@ export function Catalog({
       )}
       <div className="toolbar">
         <small>
-          仅展示当前业务域已登记的镜像。提交时重新核对设备、运行时和配额。
+          {tr(
+            "仅展示当前业务域已登记的镜像。提交时重新核对设备、运行时和配额。",
+          )}
         </small>
         {pages > 1 && (
           <>
             <div className="spacer" />
             <button disabled={!position} onClick={() => toPage(position - 1)}>
-              上一页
+              {tr("上一页")}
             </button>
             <small>
               {position + 1} / {pages}
@@ -205,7 +218,7 @@ export function Catalog({
               disabled={position + 1 >= pages}
               onClick={() => toPage(position + 1)}
             >
-              下一页
+              {tr("下一页")}
             </button>
           </>
         )}

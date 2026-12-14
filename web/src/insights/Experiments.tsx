@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Context, Metrics, fmt, request, uuid, when } from "../api";
@@ -84,17 +85,17 @@ type Detail = Job & {
     Fits: Fit[];
   } | null;
 };
-const states: Record<string, string> = {
+const states: Record<string, string> = localizedLabels({
   QUEUED: "排队中",
   RUNNING: "计算中",
   CANCELLED: "已取消",
   FAILED: "失败",
   SUCCEEDED: "已完成",
-};
+});
 const active = (j: Job) => j.State === "QUEUED" || j.State === "RUNNING";
 
 const strategyLabel = (k: string) =>
-  k === "candidate" ? "候选限额" : strategies[k];
+  k === "candidate" ? tr("候选限额") : strategies[k];
 
 function CalibrationReview({
   job,
@@ -133,48 +134,58 @@ function CalibrationReview({
               <summary>
                 {f.Key} ·{" "}
                 {f.Status === "VALIDATED"
-                  ? "留出检验通过"
+                  ? tr("留出检验通过")
                   : f.Status === "DRIFT"
-                    ? "误差超限"
-                    : "来源或硬件不全"}{" "}
-                · {f.SafeRPS ? fmt(f.SafeRPS) + " RPS" : "无推荐上限"}
+                    ? tr("误差超限")
+                    : tr("来源或硬件不全")}{" "}
+                · {f.SafeRPS ? fmt(f.SafeRPS) + " RPS" : tr("无推荐上限")}
               </summary>
               <p>
-                来源 {f.Source || "未提供"} · 有效至 {when(f.ValidUntil)}
+                {tr("来源 ")}
+                {f.Source || tr("未提供")}
+                {tr(" · 有效至 ")}
+                {when(f.ValidUntil)}
               </p>
               <p>
-                训练 {when(f.TrainingFrom)} 至 {when(f.TrainingTo)} · 留出{" "}
-                {when(f.HoldoutFrom)} 至 {when(f.HoldoutTo)}
+                {tr("训练 ")}
+                {when(f.TrainingFrom)}
+                {tr(" 至 ")}
+                {when(f.TrainingTo)}
+                {tr(" · 留出")} {when(f.HoldoutFrom)}
+                {tr(" 至 ")}
+                {when(f.HoldoutTo)}
               </p>
-              <small>数据 / 部署 / 硬件摘要</small>
+              <small>{tr("数据 / 部署 / 硬件摘要")}</small>
               <code>{f.DataHash}</code>
               <code>{f.DeploymentHash}</code>
-              <code>{f.HardwareHash || "未提供"}</code>
+              <code>{f.HardwareHash || tr("未提供")}</code>
             </details>
           ),
       )}
-      <p className="note">复核通过后生成待发布版本。发布需由操作员单独确认。</p>
+      <p className="note">
+        {tr("复核通过后生成待发布版本。发布需由操作员单独确认。")}
+      </p>
       {job.Review ? (
         <p>
           {job.Review.Actor} · {when(job.Review.At)} ·{" "}
-          {job.Review.Action === "APPROVE" ? "复核通过" : "已驳回"}
+          {job.Review.Action === "APPROVE" ? tr("复核通过") : tr("已驳回")}
         </p>
       ) : job.ReportHash &&
         user.Subject !== job.Requester &&
         ["operator", "sre"].includes(user.Role) ? (
         <div className="flex wrap">
           <button disabled={busy} onClick={() => review("REJECT")}>
-            驳回校准
+            {tr("驳回校准")}
           </button>
           <button
             disabled={!eligible || busy}
             onClick={() => review("APPROVE")}
           >
-            通过校准复核
+            {tr("通过校准复核")}
           </button>
         </div>
       ) : (
-        <small>待独立复核</small>
+        <small>{tr("待独立复核")}</small>
       )}
       <CalibrationRelease
         job={job}
@@ -201,7 +212,7 @@ function Report({
   if (r.Reason === "partition-unavailable")
     return (
       <Empty>
-        缺少分区份额证据，无法计算可用容量。请绑定包含份额的候选计划。
+        {tr("缺少分区份额证据，无法计算可用容量。请绑定包含份额的候选计划。")}
       </Empty>
     );
   const input = job.Input;
@@ -213,42 +224,48 @@ function Report({
   return (
     <>
       {r.State === "UNKNOWN" && (
-        <p className="warning">证据不足，部分策略没有有效完成样本。</p>
+        <p className="warning">{tr("证据不足，部分策略没有有效完成样本。")}</p>
       )}
       {r.Validation?.length && input.Candidate && (
         <Evidence items={r.Validation} plan={input.Candidate.PlanID} />
       )}
       <Panel
-        title="策略对比"
+        title={tr("策略对比")}
         action={
           <DownloadJSON
             data={job}
             name={"experiment-" + job.ID}
-            title="导出实验"
+            title={tr("导出实验")}
           />
         }
       >
         <div className="insPad">
           <small>
-            {input.Class} · {input.Seconds} 秒 · Seed {input.Seed} · 批量上限{" "}
-            {input.MaxBatch} · 每步 {fmt(input.BatchTokens)} Token · 主故障{" "}
-            {job.Failure} 在 {input.FailureSec}–
-            {input.FailureSec + input.DownSec} 秒
+            {input.Class} · {input.Seconds}
+            {tr(" 秒 · Seed ")}
+            {input.Seed}
+            {tr(" · 批量上限")} {input.MaxBatch}
+            {tr(" · 每步 ")}
+            {fmt(input.BatchTokens)}
+            {tr(" Token · 主故障")} {job.Failure}
+            {tr(" 在 ")}
+            {input.FailureSec}–{input.FailureSec + input.DownSec}
+            {tr(" 秒")}
           </small>
         </div>
         <Rows
           headers={[
-            "策略",
-            "交付 / 请求",
-            "联合达标率",
+            tr("策略"),
+            tr("交付 / 请求"),
+            tr("联合达标率"),
             "TTFT P99",
             "TPOT P99",
-            "中断",
-            "重试",
-            "排队峰值",
-            "KV 峰值 (MiB)",
-            "复用 Token",
-            "交接次数 / MiB",
+            tr("中断"),
+            tr("重试"),
+            tr("排队峰值"),
+            tr("KV 峰值 (MiB)"),
+            tr("复用 Token"),
+            tr("交接次数 / MiB"),
           ]}
         >
           {r.Runs.map((v) => (
@@ -276,10 +293,10 @@ function Report({
         {r.Version === "surface-10ms-v1" && (
           <Rows
             headers={[
-              "性能曲面",
-              "缓存驱逐次数",
-              "媒体 Token",
-              "集合通信 (MiB)",
+              tr("性能曲面"),
+              tr("缓存驱逐次数"),
+              tr("媒体 Token"),
+              tr("集合通信 (MiB)"),
             ]}
           >
             {r.Runs.map((v) => (
@@ -295,18 +312,20 @@ function Report({
         {r.Runs.some((v) => v.Groups) && (
           <>
             <div className="insPad">
-              <b>分组覆盖</b>
+              <b>{tr("分组覆盖")}</b>
               <p className="note">
-                区间描述当前轨迹的达标比例及样本量影响，不能代替现场验收。
+                {tr(
+                  "区间描述当前轨迹的达标比例及样本量影响，不能代替现场验收。",
+                )}
               </p>
             </div>
             <Rows
               headers={[
-                "策略",
-                "请求组",
-                "交付 / 请求",
-                "联合达标率",
-                "Wilson 95% 区间",
+                tr("策略"),
+                tr("请求组"),
+                tr("交付 / 请求"),
+                tr("联合达标率"),
+                tr("Wilson 95% 区间"),
               ]}
             >
               {r.Runs.flatMap((v) =>
@@ -330,9 +349,9 @@ function Report({
         <div className="tabs">
           {(
             [
-              ["Completed", "每秒完成"],
-              ["Queue", "排队请求"],
-              ["Running", "在途执行"],
+              ["Completed", tr("每秒完成")],
+              ["Queue", tr("排队请求")],
+              ["Running", tr("在途执行")],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -351,25 +370,34 @@ function Report({
           band={[input.FailureSec, input.FailureSec + input.DownSec]}
         />
         <div className="insPad">
-          <small>轨迹摘要 · {r.Version}</small>
+          <small>
+            {tr("轨迹摘要 · ")}
+            {r.Version}
+          </small>
           <code>{r.TraceHash}</code>
           {r.Validation?.length && (
-            <small>曲线与策略表对应首个情景 {r.Validation[0].Scenario}</small>
+            <small>
+              {tr("曲线与策略表对应首个情景 ")}
+              {r.Validation[0].Scenario}
+            </small>
           )}
         </div>
       </Panel>
       {r.Fits.length > 0 && (
-        <Panel title="实测校准" action={<small>留出集最大绝对误差</small>}>
+        <Panel
+          title={tr("实测校准")}
+          action={<small>{tr("留出集最大绝对误差")}</small>}
+        >
           <Rows
             headers={[
-              "标定键",
-              "训练 / 留出",
-              "修正 TTFT",
-              "修正 TPOT",
-              "修正 RPS",
-              "TTFT 误差",
-              "TPOT 误差",
-              "RPS 误差",
+              tr("标定键"),
+              tr("训练 / 留出"),
+              tr("修正 TTFT"),
+              tr("修正 TPOT"),
+              tr("修正 RPS"),
+              tr("TTFT 误差"),
+              tr("TPOT 误差"),
+              tr("RPS 误差"),
             ]}
           >
             {r.Fits.map((v) => (
@@ -420,10 +448,10 @@ export function Experiments({ o, notify }: Context) {
   return (
     <div className="insight">
       <Panel
-        title="实验队列"
+        title={tr("实验队列")}
         action={
           <div className="flex wrap">
-            <small>最近 50 项</small>
+            <small>{tr("最近 50 项")}</small>
             {canRun && (
               <button
                 className="primary"
@@ -431,7 +459,7 @@ export function Experiments({ o, notify }: Context) {
                 disabled={!o.Catalog}
               >
                 <Plus />
-                新建实验
+                {tr("新建实验")}
               </button>
             )}
           </div>
@@ -443,15 +471,15 @@ export function Experiments({ o, notify }: Context) {
             <div className="insTable">
               <Rows
                 headers={[
-                  "实验",
-                  "到达模式",
-                  "故障域",
-                  "状态",
-                  "策略进度",
-                  "尝试",
-                  "提交人",
-                  "提交时间",
-                  "操作",
+                  tr("实验"),
+                  tr("到达模式"),
+                  tr("故障域"),
+                  tr("状态"),
+                  tr("策略进度"),
+                  tr("尝试"),
+                  tr("提交人"),
+                  tr("提交时间"),
+                  tr("操作"),
                 ]}
               >
                 {jobs.map((j) => (
@@ -481,7 +509,7 @@ export function Experiments({ o, notify }: Context) {
                     <td>
                       <div className="flex">
                         <progress
-                          aria-label="策略进度"
+                          aria-label={tr("策略进度")}
                           value={j.Completed}
                           max={j.Total}
                         />
@@ -505,16 +533,16 @@ export function Experiments({ o, notify }: Context) {
                                 { RequestID: uuid(), Version: j.Version },
                                 j.Version,
                               );
-                              notify("实验已取消");
+                              notify(tr("实验已取消"));
                               reload();
                             })
                           }
                         >
-                          取消实验
+                          {tr("取消实验")}
                         </button>
                       ) : (
                         <button className="link" onClick={() => pick(j.ID)}>
-                          查看
+                          {tr("查看")}
                         </button>
                       )}
                     </td>
@@ -525,8 +553,8 @@ export function Experiments({ o, notify }: Context) {
           ) : (
             <Empty>
               {o.Catalog
-                ? "创建离线实验，用同一到达轨迹比较多种策略。"
-                : "请先发布带标定的快照。"}
+                ? tr("创建离线实验，用同一到达轨迹比较多种策略。")
+                : tr("请先发布带标定的快照。")}
             </Empty>
           ))}
         {error}
@@ -539,14 +567,17 @@ export function Experiments({ o, notify }: Context) {
             <div className="insPad">
               {active(current) ? (
                 <p>
-                  第 {current.Attempt} 次尝试 · 已完成 {current.Completed} /{" "}
-                  {current.Total} 种策略，结果将自动更新。
+                  {tr("第 ")}
+                  {current.Attempt}
+                  {tr(" 次尝试 · 已完成 ")}
+                  {current.Completed} / {current.Total}
+                  {tr(" 种策略，结果将自动更新。")}
                 </p>
               ) : (
                 <p>
                   {current.Code
-                    ? "计算停止 · " + current.Code
-                    : "已停止计算，未发布报告。"}
+                    ? tr("计算停止 · ") + current.Code
+                    : tr("已停止计算，未发布报告。")}
                 </p>
               )}
             </div>
@@ -565,7 +596,7 @@ export function Experiments({ o, notify }: Context) {
             set(false);
             pick(id);
             reload();
-            notify("实验已排队");
+            notify(tr("实验已排队"));
           }}
         />
       )}

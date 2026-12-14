@@ -1,3 +1,4 @@
+import { tr, displayName } from "../i18n";
 import { useState } from "react";
 import { ChevronRight, Cpu, KeyRound } from "lucide-react";
 import { type Context, clock, fmt, saveJSON, when } from "../api";
@@ -35,7 +36,7 @@ export function Permit({
   const mutate = useMutation();
   const existing = ctx.o.Clusters.find((c) => c.ID === id);
   return (
-    <Sheet title="授权集群发现" close={close}>
+    <Sheet title={tr("授权集群发现")} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -75,28 +76,33 @@ export function Permit({
               },
             });
             onApproved?.(Config.ID);
-            finish("已授权观测身份，等待代理上报");
+            finish(tr("已授权观测身份，等待代理上报"));
           });
         }}
       >
-        {cloud && <small>当前云标识 · {cloud}</small>}
+        {cloud && (
+          <small>
+            {tr("当前云标识 · ")}
+            {cloud}
+          </small>
+        )}
         <label>
-          授权对象
+          {tr("授权对象")}
           <select value={id} onChange={(e) => set(e.target.value)}>
-            <option value="">新集群</option>
+            <option value="">{tr("新集群")}</option>
             {ctx.o.Clusters.filter(
               (c) =>
                 c.State !== "RETIRED" &&
                 !data.Clusters.some((v) => v.Cluster === c.ID),
             ).map((c) => (
               <option key={c.ID} value={c.ID}>
-                {c.Name} · {c.ID}
+                {displayName(ctx.o, c)} · {c.ID}
               </option>
             ))}
           </select>
         </label>
         <label>
-          kube-system 命名空间 UID
+          {tr("kube-system 命名空间 UID")}
           <input name="UID" required maxLength={63} />
         </label>
         {!existing && (
@@ -104,14 +110,22 @@ export function Permit({
             {(["ID", "Name", "Source", "Region", "Pool"] as const).map(
               (k, i) => (
                 <label key={k}>
-                  {["集群 ID", "集群名称", "观测身份", "地域", "资源池"][i]}
+                  {
+                    [
+                      tr("集群 ID"),
+                      tr("集群名称"),
+                      tr("观测身份"),
+                      tr("地域"),
+                      tr("资源池"),
+                    ][i]
+                  }
                   <input name={k} required maxLength={k === "Name" ? 48 : 63} />
                 </label>
               ),
             )}
             <Engines data={data} />
             <label>
-              纬度
+              {tr("纬度")}
               <input
                 name="Lat"
                 type="number"
@@ -122,7 +136,7 @@ export function Permit({
               />
             </label>
             <label>
-              经度
+              {tr("经度")}
               <input
                 name="Lon"
                 type="number"
@@ -135,17 +149,17 @@ export function Permit({
           </div>
         )}
         <p className="note">
-          授权会绑定 UID
-          与观测身份。代理首次接入会自动登记集群，收到健康心跳后可在集群管理中启用。新集群默认
-          GPU 和 KV 告警阈值为 85%，TTFT 为 1000 ms，TPOT 为 50 ms。
+          {tr(
+            "授权会绑定 UID 与观测身份。代理首次接入会自动登记集群，收到健康心跳后可在集群管理中启用。新集群默认 GPU 和 KV 告警阈值为 85%，TTFT 为 1000 ms，TPOT 为 50 ms。",
+          )}
         </p>
         {error}
         <footer>
           <button type="button" onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button className="primary" disabled={busy}>
-            确认授权
+            {tr("确认授权")}
           </button>
         </footer>
       </form>
@@ -172,13 +186,16 @@ function NodeView({
   const gpu =
     node?.Devices.find((g) => g.UUID === selected) || node?.Devices[0];
   return (
-    <Sheet wide title={id + " · 节点与设备"} close={close}>
+    <Sheet wide title={id + tr(" · 节点与设备")} close={close}>
       {error}
       {data && (
         <div className="between">
-          <small>采集于 {when(data.At)}</small>
+          <small>
+            {tr("采集于 ")}
+            {when(data.At)}
+          </small>
           <button onClick={() => saveJSON(data, id + "-inventory")}>
-            导出设备清单
+            {tr("导出设备清单")}
           </button>
         </div>
       )}
@@ -186,52 +203,54 @@ function NodeView({
         <div className="note">
           {data.Site ? (
             <>
-              能力清单 v{data.Site.Schema} ·{" "}
-              {data.Site.Apply ? "已开启条件写入" : "只读"} · 已允许{" "}
-              {data.Site.Images?.length || 0} 份镜像
+              {tr("能力清单 v")}
+              {data.Site.Schema} ·{" "}
+              {data.Site.Apply ? tr("已开启条件写入") : tr("只读")}
+              {tr(" · 已允许")} {data.Site.Images?.length || 0}
+              {tr(" 份镜像")}
               {data.Site.Runtimes?.map((v) => (
                 <div key={v.Image}>
                   {v.Engine} · {v.Version} · {v.Stages.join(" / ")} ·{" "}
-                  {v.Handoff ? "已声明交接" : "未声明交接"}
-                  {v.MaxNodes && " · 并行组最多 " + v.MaxNodes + " 台"}
-                  {v.TokenizerDigest && " · 已绑定权重与分词器"}
+                  {v.Handoff ? tr("已声明交接") : tr("未声明交接")}
+                  {v.MaxNodes && tr(" · 并行组最多 ") + v.MaxNodes + tr(" 台")}
+                  {v.TokenizerDigest && tr(" · 已绑定权重与分词器")}
                 </div>
               ))}
               {!data.Site.Runtimes?.length && (
-                <div>无站点适配器清单，仅支持内置统一推理入口。</div>
+                <div>{tr("无站点适配器清单，仅支持内置统一推理入口。")}</div>
               )}
             </>
           ) : (
-            "代理未提供版本化能力清单，请在部署前核对站点适配器。"
+            tr("代理未提供版本化能力清单，请在部署前核对站点适配器。")
           )}
         </div>
       )}
-      {data && !node && <Empty>当前资源池没有可发现的节点</Empty>}
+      {data && !node && <Empty>{tr("当前资源池没有可发现的节点")}</Empty>}
       {node && (
         <>
           <label>
-            节点
+            {tr("节点")}
             <select value={node.UID} onChange={(e) => select(e.target.value)}>
               {data?.Nodes.map((n) => (
                 <option key={n.UID} value={n.UID}>
-                  {n.Name} · {n.Zone || "未知可用区"} ·{" "}
-                  {n.Ready ? "就绪" : "未就绪"}
+                  {n.Name} · {n.Zone || tr("未知可用区")} ·{" "}
+                  {n.Ready ? tr("就绪") : tr("未就绪")}
                 </option>
               ))}
             </select>
           </label>
           <div className="facts">
             <div>
-              <small>节点 UID</small>
+              <small>{tr("节点 UID")}</small>
               <b>{node.UID}</b>
             </div>
             <div>
-              <small>Kubernetes 可分配设备</small>
+              <small>{tr("Kubernetes 可分配设备")}</small>
               <b>{node.GPUs} GPU</b>
             </div>
           </div>
           {!gpu ? (
-            <Empty>未收到新鲜的逐卡证据</Empty>
+            <Empty>{tr("未收到新鲜的逐卡证据")}</Empty>
           ) : (
             <>
               <div className="scroll">
@@ -239,11 +258,11 @@ function NodeView({
                   <thead>
                     <tr>
                       {[
-                        "设备",
+                        tr("设备"),
                         "NUMA",
                         "MIG",
-                        "利用率",
-                        "已用 / 总显存 (GiB)",
+                        tr("利用率"),
+                        tr("已用 / 总显存 (GiB)"),
                         "NVLink",
                       ].map((s) => (
                         <th key={s}>{s}</th>
@@ -269,28 +288,31 @@ function NodeView({
                         <td>
                           {fmt(d.UsedMiB / 1024)} / {fmt(d.MemoryMiB / 1024)}
                         </td>
-                        <td>{d.NVLink.length} 邻接</td>
+                        <td>
+                          {d.NVLink.length}
+                          {tr(" 邻接")}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              <h3>设备连接</h3>
+              <h3>{tr("设备连接")}</h3>
               <div className="facts">
                 <div>
                   <small>UUID</small>
                   <b>{gpu.UUID}</b>
                 </div>
                 <div>
-                  <small>设备健康</small>
-                  <b>{gpu.Healthy ? "正常" : "异常"}</b>
+                  <small>{tr("设备健康")}</small>
+                  <b>{gpu.Healthy ? tr("正常") : tr("异常")}</b>
                 </div>
                 <div>
-                  <small>MIG 父设备</small>
+                  <small>{tr("MIG 父设备")}</small>
                   <b>{gpu.Parent || "—"}</b>
                 </div>
                 <div>
-                  <small>NVLink 直连设备</small>
+                  <small>{tr("NVLink 直连设备")}</small>
                   <b>{gpu.NVLink.join(" · ") || "—"}</b>
                 </div>
               </div>
@@ -318,22 +340,26 @@ export function Resources(ctx: Context) {
       <div className="cards">
         {[
           [
-            "集群节点",
+            tr("集群节点"),
             fmt(sum("Nodes")),
-            data.Clusters.length + " 个已发现集群",
+            data.Clusters.length + tr(" 个已发现集群"),
           ],
-          ["GPU 设备", fmt(sum("GPUs")), fmt(sum("Healthy")) + " 张健康整卡"],
           [
-            "已知显存",
+            tr("GPU 设备"),
+            fmt(sum("GPUs")),
+            fmt(sum("Healthy")) + tr(" 张健康整卡"),
+          ],
+          [
+            tr("已知显存"),
             sum("MemoryMiB") ? fmt(sum("MemoryMiB") / 1048576) + " TiB" : "—",
-            "不重复累计 MIG 分片",
+            tr("不重复累计 MIG 分片"),
           ],
           [
-            "项目预留",
+            tr("项目预留"),
             fmt(data.UsedGPUs),
             data.QuotaGPUs
-              ? "配额 " + fmt(data.QuotaGPUs) + " 张"
-              : "未设置项目上限",
+              ? tr("配额 ") + fmt(data.QuotaGPUs) + tr(" 张")
+              : tr("未设置项目上限"),
           ],
         ].map(([k, n, x]) => (
           <div className="panel metric" key={k}>
@@ -344,12 +370,12 @@ export function Resources(ctx: Context) {
         ))}
       </div>
       <Panel
-        title="算力清单"
+        title={tr("算力清单")}
         action={
           ctx.o.User.Role === "operator" && (
             <button className="primary" onClick={() => set(true)}>
               <KeyRound />
-              授权发现
+              {tr("授权发现")}
             </button>
           )
         }
@@ -357,24 +383,26 @@ export function Resources(ctx: Context) {
         {data.Clusters.filter((s) => s.DeviceConflict).map((s) => (
           <p key={s.Cluster} className="error" role="alert">
             {s.Cluster}{" "}
-            出现设备归属冲突，已从容量合计中排除。请检查节点重建或其他集群重复上报，原归属退役前禁止交接。
+            {tr(
+              "出现设备归属冲突，已从容量合计中排除。请检查节点重建或其他集群重复上报，原归属退役前禁止交接。",
+            )}
           </p>
         ))}
         {data.Clusters.length === 0 ? (
-          <Empty>等待 Kubernetes 代理上报节点和设备</Empty>
+          <Empty>{tr("等待 Kubernetes 代理上报节点和设备")}</Empty>
         ) : (
           <div className="scroll">
             <table>
               <thead>
                 <tr>
                   {[
-                    "集群 / 资源池",
-                    "状态",
-                    "节点",
-                    "整卡型号",
-                    "健康 / 总卡数",
-                    "显存使用率",
-                    "最近上报",
+                    tr("集群 / 资源池"),
+                    tr("状态"),
+                    tr("节点"),
+                    tr("整卡型号"),
+                    tr("健康 / 总卡数"),
+                    tr("显存使用率"),
+                    tr("最近上报"),
                     "",
                   ].map((k) => (
                     <th key={k}>{k}</th>
@@ -389,16 +417,17 @@ export function Resources(ctx: Context) {
                       <td>
                         <button
                           className="cell"
-                          aria-label={"查看 " + s.Cluster}
+                          aria-label={tr("查看 ") + s.Cluster}
                         >
                           <span className="cellIcon">
                             <Cpu />
                           </span>
                           <span>
-                            {c?.Name || s.Cluster}
+                            {c ? displayName(ctx.o, c) : s.Cluster}
                             <small>
                               {s.Cluster} · {c?.Pool || "—"}
-                              {s.OwnerEpoch && " · 归属代际 " + s.OwnerEpoch}
+                              {s.OwnerEpoch &&
+                                tr(" · 归属代际 ") + s.OwnerEpoch}
                             </small>
                           </span>
                         </button>
@@ -416,31 +445,33 @@ export function Resources(ctx: Context) {
                       </td>
                       <td>{s.Nodes}</td>
                       <td>
-                        {s.Hardware.map(deviceName).join(" / ") || "未知"}
+                        {s.Hardware.map(deviceName).join(" / ") || tr("未知")}
                       </td>
                       <td>
                         {s.Healthy} / {s.GPUs}
                         {s.DeviceConflict ? (
-                          <small>归属冲突</small>
+                          <small>{tr("归属冲突")}</small>
                         ) : (
                           s.Hardware.map((h) => (
                             <small key={deviceName(h)}>
                               {deviceName(h)} ·{" "}
                               {h.PlacementBlocked
-                                ? "放置受阻"
-                                : "单机最多可放置 " +
+                                ? tr("放置受阻")
+                                : tr("单机最多可放置 ") +
                                   Math.max(0, ...(h.FreeBins ?? [])) +
-                                  (h.MIG ? " 个分片" : " 张")}
+                                  (h.MIG ? tr(" 个分片") : tr(" 张"))}
                             </small>
                           ))
                         )}
                         {s.Pending && (
                           <small>
-                            待核销写入 {Object.keys(s.Pending).length} 项
+                            {tr("待核销写入 ")}
+                            {Object.keys(s.Pending).length}
+                            {tr(" 项")}
                           </small>
                         )}
                         {c && "DrainPending" in c && !!c.DrainPending && (
-                          <small>排空待重试</small>
+                          <small>{tr("排空待重试")}</small>
                         )}
                       </td>
                       <td>

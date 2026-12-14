@@ -44,7 +44,7 @@ function receipts(limits, group) {
 }
 
 export async function atomicPlans(browser, host) {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "zh-CN" });
   page.setDefaultTimeout(6500);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const mode = page.getByLabel("运行模式");

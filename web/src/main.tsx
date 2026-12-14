@@ -1,4 +1,11 @@
 import {
+  tr,
+  localizedLabels,
+  locale,
+  switchLanguage,
+  displayName,
+} from "./i18n";
+import {
   lazy,
   Suspense,
   useEffect,
@@ -43,6 +50,7 @@ import {
   CheckCircle2,
   ChevronDown,
   BellRing,
+  Languages,
 } from "lucide-react";
 import {
   alarms,
@@ -105,14 +113,14 @@ const pages: Record<string, React.ComponentType<Context>> = {
   ),
   costs: lazy(() => import("./insights").then((m) => ({ default: m.Costs }))),
 };
-const groups: Record<string, string> = {
+const groups: Record<string, string> = localizedLabels({
   overview: "算力资源中心",
   models: "模型服务中心",
   routing: "智能流量中心",
   simulation: "容量与仿真中心",
   alerts: "可靠性中心",
   costs: "运营治理中心",
-};
+});
 
 const navigation = [
   ["overview", "全局概览", LayoutDashboard],
@@ -162,6 +170,22 @@ const currentPage = () =>
     ? location.hash.slice(1)
     : "overview";
 function App() {
+  const [language, setLanguage] = useState(locale);
+  const languageSwitch = (
+    <button
+      type="button"
+      className="language"
+      title={tr("切换语言")}
+      onClick={() => setLanguage(switchLanguage())}
+    >
+      <Languages aria-hidden="true" />
+      {language === "en" ? (
+        <span lang="zh-CN">简体中文</span>
+      ) : (
+        <span lang="en">English</span>
+      )}
+    </button>
+  );
   const [o, set] = useState<Overview>(),
     [page, pageTo] = useState(currentPage),
     [menu, toggle] = useState(false),
@@ -215,7 +239,8 @@ function App() {
       previous.current = new Set(live.map((a) => a.ID));
       if (added.length) {
         const alert = added[0],
-          title = alert.cluster.Name + " · " + metricName[alert.Kind];
+          title =
+            displayName(data, alert.cluster) + " · " + metricName[alert.Kind];
         notify(title);
         if (
           typeof Notification === "function" &&
@@ -227,7 +252,7 @@ function App() {
             new Notification("InferShift", { body: title, tag: alert.ID });
           } catch {
             allow(false);
-            notify(title + " · 当前浏览器不支持桌面通知");
+            notify(title + tr(" · 当前浏览器不支持桌面通知"));
           }
       }
       set(data);
@@ -250,8 +275,8 @@ function App() {
       if (index !== sequence.current) return false;
       if (e instanceof ApiError && [401, 403].includes(e.status)) {
         logout();
-        fail("请输入当前客户端证书绑定的短时访问令牌");
-      } else fail(e instanceof Error ? e.message : "连接失败");
+        fail("");
+      } else fail(e instanceof Error ? e.message : tr("连接失败"));
       return false;
     } finally {
       if (index === sequence.current) loading(false);
@@ -296,12 +321,20 @@ function App() {
     return (
       <div className="login">
         <div>
-          <Logo />
-          <h2>推理集群控制台</h2>
-          <p>{error || "正在连接控制面…"}</p>
+          <div className="between wrap">
+            <Logo />
+            {languageSwitch}
+          </div>
+          <h2>{tr("推理集群控制台")}</h2>
+          <p>
+            {error ||
+              (login
+                ? tr("请输入当前客户端证书绑定的短时访问令牌")
+                : tr("正在连接控制面…"))}
+          </p>
           {login && oidc && (
             <p>
-              <a href="/auth/start">通过组织账号登录</a>
+              <a href="/auth/start">{tr("通过组织账号登录")}</a>
             </p>
           )}
           {login ? (
@@ -313,18 +346,18 @@ function App() {
               }}
             >
               <input
-                aria-label="访问令牌"
+                aria-label={tr("访问令牌")}
                 type="password"
                 name="jwt"
                 autoComplete="off"
                 required
               />
               <button disabled={busy} className="primary">
-                登录
+                {tr("登录")}
               </button>
             </form>
           ) : (
-            error && <button onClick={refresh}>重新连接</button>
+            error && <button onClick={refresh}>{tr("重新连接")}</button>
           )}
         </div>
       </div>
@@ -332,7 +365,7 @@ function App() {
   const lab = o.Environment === "lab",
     ctx: Context = { o, refresh, go, notify, open: (c) => select(c.ID) };
   const Extra = pages[page];
-  const title = navigation.find(([k]) => k === page)![1];
+  const title = tr(navigation.find(([k]) => k === page)![1]);
   const count = alarms(o).filter((a) => !a.Resolved && !a.AckAt).length;
   const active = o.Clusters.find((c) => c.ID === selected);
   return (
@@ -340,7 +373,7 @@ function App() {
       {menu && (
         <button
           className="shade"
-          aria-label="关闭导航"
+          aria-label={tr("关闭导航")}
           onClick={() => toggle(false)}
         />
       )}
@@ -355,7 +388,7 @@ function App() {
                 onClick={() => go(k)}
               >
                 <Icon />
-                {t}
+                {tr(t)}
                 {k === "alerts" && count > 0 && <em>{count}</em>}
               </button>
             </div>
@@ -364,7 +397,7 @@ function App() {
         <div className="asideBottom">
           <button onClick={() => show(true)}>
             <BookOpen />
-            使用指南
+            {tr("使用指南")}
           </button>
           <div className="version">
             <i />
@@ -376,25 +409,26 @@ function App() {
         <div className="bar">
           <button
             className="icon mobile"
-            aria-label="导航"
+            aria-label={tr("导航")}
             onClick={() => toggle(true)}
           >
             <Menu />
           </button>
           <div className="bread">
-            控制台
+            {tr("控制台")}
             <ChevronRight />
             {title}
           </div>
           <div className="spacer" />
+          {languageSwitch}
           <button className="env" onClick={() => show(true)}>
             <Radio />
-            {lab ? "本地演练" : o.User.Scope}
+            {lab ? tr("本地演练") : o.User.Scope}
             <ChevronDown />
           </button>
           <button
             className="icon bell"
-            aria-label="告警中心"
+            aria-label={tr("告警中心")}
             onClick={() => go("alerts")}
           >
             <Bell />
@@ -402,11 +436,11 @@ function App() {
           </button>
           <div className="identity">
             <span>{o.User.Subject.slice(0, 1).toUpperCase()}</span>
-            {lab ? "本地管理员" : o.User.Subject}
+            {lab ? tr("本地管理员") : o.User.Subject}
           </div>
           {!lab && (
             <button
-              aria-label="退出"
+              aria-label={tr("退出")}
               className="icon"
               onClick={async () => {
                 if (oidc) {
@@ -417,7 +451,7 @@ function App() {
                     });
                     if (!res.ok) throw Error();
                   } catch {
-                    notify("退出登录失败，请重试");
+                    notify(tr("退出登录失败，请重试"));
                     return;
                   }
                 }
@@ -434,50 +468,53 @@ function App() {
             <div className="flex refresh">
               <small>
                 <i className={error ? "off" : ""} />
-                {error ? "连接中断" : "更新于 " + clock(o.Now)}
+                {error ? tr("连接中断") : tr("更新于 ") + clock(o.Now)}
               </small>
               <button
                 onClick={() => {
                   void refresh();
                   bump((x) => x + 1);
                 }}
-                title="刷新"
+                title={tr("刷新")}
                 disabled={busy}
               >
                 <RefreshCw className={busy ? "spin" : ""} />
-                刷新
+                {tr("刷新")}
               </button>
               {page === "overview" && (
                 <button className="primary" onClick={() => go("simulation")}>
                   <Plus />
-                  新建仿真
+                  {tr("新建仿真")}
                 </button>
               )}
               {page === "alerts" && (
                 <button
                   onClick={async () => {
                     if (!("Notification" in window)) {
-                      notify("当前浏览器不支持系统通知");
+                      notify(tr("当前浏览器不支持系统通知"));
                       return;
                     }
                     if (
                       !desktop &&
                       (await Notification.requestPermission()) !== "granted"
                     ) {
-                      notify("系统通知未授权");
+                      notify(tr("系统通知未授权"));
                       return;
                     }
                     allow(!desktop);
                   }}
                 >
                   <BellRing />
-                  {desktop ? "关闭桌面通知" : "开启桌面通知"}
+                  {desktop ? tr("关闭桌面通知") : tr("开启桌面通知")}
                 </button>
               )}
             </div>
           </div>
           {error && (
-            <div className="error">{error} · 正在显示上次成功获取的数据</div>
+            <div className="error">
+              {error}
+              {tr(" · 正在显示上次成功获取的数据")}
+            </div>
           )}
           {page === "overview" && <OverviewPage {...ctx} />}
           {page === "clusters" && <Clusters {...ctx} />}
@@ -491,7 +528,7 @@ function App() {
           {page === "plans" && <Plans {...ctx} />}
           {page === "alerts" && <Alerts {...ctx} />}
           {Extra && (
-            <Suspense fallback={<p>正在加载…</p>}>
+            <Suspense fallback={<p>{tr("正在加载…")}</p>}>
               <Extra key={manualRefresh} {...ctx} />
             </Suspense>
           )}
@@ -507,30 +544,45 @@ function App() {
         />
       )}
       {info && (
-        <Sheet title="使用指南" close={() => show(false)}>
+        <Sheet title={tr("使用指南")} close={() => show(false)}>
           <div className="guide">
-            <h3>当前工作区 · {o.User.Scope}</h3>
+            <h3>
+              {tr("当前工作区 · ")}
+              {o.User.Scope}
+            </h3>
             <p>
               {lab
-                ? "本地演练使用合成数据和独立内存存储。所有操作只影响本地进程，重启后复位。"
-                : "数据来自已授权的控制面。访问令牌仅保存在当前页面内存中。"}
+                ? tr(
+                    "本地演练使用合成数据和独立内存存储。所有操作只影响本地进程，重启后复位。",
+                  )
+                : tr(
+                    "数据来自已授权的控制面。访问令牌仅保存在当前页面内存中。",
+                  )}
             </p>
-            <h3>01　接入资源</h3>
+            <h3>{tr("01　接入资源")}</h3>
             <p>
-              在集群管理中登记集群，等待观测身份上报健康心跳后启用。点选地图节点查看指标和状态。
-              {lab ? "演练环境中的新集群使用 lab-agent。" : ""}
+              {tr(
+                "在集群管理中登记集群，等待观测身份上报健康心跳后启用。点选地图节点查看指标和状态。",
+              )}
+              {lab ? tr("演练环境中的新集群使用 lab-agent。") : ""}
             </p>
-            <h3>02　验证故障</h3>
+            <h3>{tr("02　验证故障")}</h3>
             <p>
-              推理仿真使用已发布的标定和物理资源图，对照缓存前缀与全冷路径。仿真结果不产生授权。
+              {tr(
+                "推理仿真使用已发布的标定和物理资源图，对照缓存前缀与全冷路径。仿真结果不产生授权。",
+              )}
             </p>
-            <h3>03　评估与处置</h3>
+            <h3>{tr("03　评估与处置")}</h3>
             <p>
-              评估与审批中可查看决策和导出证据。只有 Guarded
-              计划可由不同角色签批、执行。排空后，实际在途和未决授权均归零才能进入维护。
+              {tr(
+                "评估与审批中可查看决策和导出证据。只有 Guarded 计划可由不同角色签批、执行。排空后，实际在途和未决授权均归零才能进入维护。",
+              )}
             </p>
             <p>
-              租户 {o.User.Tenant} · 角色 {o.User.Role}
+              {tr("租户 ")}
+              {o.User.Tenant}
+              {tr(" · 角色 ")}
+              {o.User.Role}
             </p>
           </div>
         </Sheet>

@@ -1,3 +1,4 @@
+import { tr, localizedLabels, displayName } from "../i18n";
 import { useEffect, useState } from "react";
 import { ArrowRight, Settings2, Shuffle, Download } from "lucide-react";
 import {
@@ -13,7 +14,7 @@ import { Empty, Panel, Sheet, State, useAction } from "../ui";
 import { previewWarning } from "./preview";
 import "./style.css";
 
-const strategies: Record<string, string> = {
+const strategies: Record<string, string> = localizedLabels({
   hybrid: "综合评分",
   "least-request": "最少在途请求",
   "least-token": "最少待处理 Token",
@@ -24,8 +25,8 @@ const strategies: Record<string, string> = {
   cost: "最低估算成本",
   priority: "按优先级平衡时延和 KV",
   predictive: "最低预测并发",
-};
-const why: Record<string, string> = {
+});
+const why: Record<string, string> = localizedLabels({
   configuration: "配置缺失",
   origin: "来源未开放",
   model: "模型版本不符",
@@ -37,7 +38,7 @@ const why: Record<string, string> = {
   slo: "时延超限",
   "missing-decode": "缺少同池 Decode",
   "search-limit": "候选过多",
-};
+});
 type Site = {
   Cluster: string;
   Zone: string;
@@ -139,7 +140,7 @@ function Editor({
     (c) => c.State !== "RETIRED" && !p.Sites.some((s) => s.Cluster === c.ID),
   );
   return (
-    <Sheet title="配置路由策略" wide close={close}>
+    <Sheet title={tr("配置路由策略")} wide close={close}>
       <form
         className="route-form"
         onSubmit={(e) => {
@@ -156,7 +157,7 @@ function Editor({
         }}
       >
         <label>
-          调度算法
+          {tr("调度算法")}
           <select
             value={p.Strategy}
             onChange={(e) => change({ Strategy: e.target.value })}
@@ -171,10 +172,10 @@ function Editor({
         <div className="formGrid">
           {(
             [
-              ["TTFTms", "首 Token 上限 (ms)", 1, 60000],
-              ["TPOTms", "逐 Token 上限 (ms)", 1, 60000],
-              ["MaxKV", "KV 拒绝阈值 (%)", 1, 100],
-              ["QueueMS", "最长排队 (ms)", 0, 5000],
+              ["TTFTms", tr("首 Token 上限 (ms)"), 1, 60000],
+              ["TPOTms", tr("逐 Token 上限 (ms)"), 1, 60000],
+              ["MaxKV", tr("KV 拒绝阈值 (%)"), 1, 100],
+              ["QueueMS", tr("最长排队 (ms)"), 0, 5000],
             ] as const
           ).map(([key, label, min, max]) => (
             <label key={key}>
@@ -193,9 +194,9 @@ function Editor({
         <div className="flex wrap">
           {(
             [
-              ["CrossRegion", "允许跨地域"],
-              ["CrossCloud", "允许跨云"],
-              ["AllowPD", "允许同池分离推理"],
+              ["CrossRegion", tr("允许跨地域")],
+              ["CrossCloud", tr("允许跨云")],
+              ["AllowPD", tr("允许同池分离推理")],
             ] as const
           ).map(([key, title]) => (
             <label className="route-check" key={key}>
@@ -209,9 +210,9 @@ function Editor({
           ))}
         </div>
         <div className="between wrap">
-          <strong>允许的集群</strong>
+          <strong>{tr("允许的集群")}</strong>
           <select
-            aria-label="添加集群"
+            aria-label={tr("添加集群")}
             value=""
             disabled={!available.length}
             onChange={(e) => {
@@ -232,17 +233,18 @@ function Editor({
                 });
             }}
           >
-            <option value="">添加集群</option>
+            <option value="">{tr("添加集群")}</option>
             {available.map((c) => (
               <option key={c.ID} value={c.ID}>
-                {c.Name}
+                {displayName(o, c)}
               </option>
             ))}
           </select>
         </div>
         <small>
-          填写网络往返时延、每千 Token 成本（百万分之一计费单位）与 KV
-          交接时延。交接时延为 0 时关闭该集群的分离推理。
+          {tr(
+            "填写网络往返时延、每千 Token 成本（百万分之一计费单位）与 KV 交接时延。交接时延为 0 时关闭该集群的分离推理。",
+          )}
         </small>
         {p.Sites.map((s, i) => (
           <div key={s.Cluster} className="route-site">
@@ -257,12 +259,12 @@ function Editor({
                   change({ Sites: p.Sites.filter((_, n) => n !== i) })
                 }
               >
-                移除
+                {tr("移除")}
               </button>
             </div>
             <div className="route-params">
               <label>
-                云标识
+                {tr("云标识")}
                 <input
                   required
                   value={s.Cloud}
@@ -273,8 +275,8 @@ function Editor({
               {(
                 [
                   ["RTTms", "RTT (ms)"],
-                  ["MicrosPerK", "千 Token 成本"],
-                  ["TransferMS", "交接 (ms)"],
+                  ["MicrosPerK", tr("千 Token 成本")],
+                  ["TransferMS", tr("交接 (ms)")],
                 ] as const
               ).map(([key, label]) => (
                 <label key={key}>
@@ -294,12 +296,12 @@ function Editor({
         ))}
         {action.error}
         <footer>
-          <small>新策略仅在已有授权范围内生效</small>
+          <small>{tr("新策略仅在已有授权范围内生效")}</small>
           <button type="button" onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button className="primary" disabled={action.busy || !p.Sites.length}>
-            保存策略
+            {tr("保存策略")}
           </button>
         </footer>
       </form>
@@ -318,10 +320,10 @@ function Recommendation({
     filtered = Object.entries(r.Rejected);
   return (
     <Panel
-      title="路由建议"
+      title={tr("路由建议")}
       action={
         <button
-          aria-label="导出路由建议"
+          aria-label={tr("导出路由建议")}
           className="icon"
           onClick={() => saveJSON(r, "routing-" + r.RequestID)}
         >
@@ -354,10 +356,10 @@ function Recommendation({
             </div>
             <div className="route-params">
               {[
-                ["首 Token", latencyText(best.TTFTms)],
-                ["逐 Token", best.TPOTms ? latencyText(best.TPOTms) : "—"],
-                ["KV 占用", best.KV + "%"],
-                ["预计复用", fmt(best.Reuse) + " Token"],
+                [tr("首 Token"), latencyText(best.TTFTms)],
+                [tr("逐 Token"), best.TPOTms ? latencyText(best.TPOTms) : "—"],
+                [tr("KV 占用"), best.KV + "%"],
+                [tr("预计复用"), fmt(best.Reuse) + " Token"],
               ].map(([caption, value]) => (
                 <div key={caption}>
                   <small>{caption}</small>
@@ -369,8 +371,8 @@ function Recommendation({
         ) : (
           <p>
             {r.Verdict === "UNKNOWN"
-              ? "缺少可验证的就绪部署或有效观测，请检查部署和遥测。"
-              : "当前模型和策略下没有可用路径。"}
+              ? tr("缺少可验证的就绪部署或有效观测，请检查部署和遥测。")
+              : tr("当前模型和策略下没有可用路径。")}
           </p>
         )}
       </div>
@@ -380,12 +382,12 @@ function Recommendation({
             <thead>
               <tr>
                 {[
-                  "候选集群",
-                  "在途",
-                  "待处理 Token",
-                  "10 秒预测并发",
-                  "估算成本",
-                  "评分 ↓",
+                  tr("候选集群"),
+                  tr("在途"),
+                  tr("待处理 Token"),
+                  tr("10 秒预测并发"),
+                  tr("估算成本"),
+                  tr("评分 ↓"),
                 ].map((k) => (
                   <th key={k}>{k}</th>
                 ))}
@@ -398,7 +400,7 @@ function Recommendation({
                     {x.Cluster}
                     <br />
                     <small>
-                      {x.Decode ? "分离" : "混部"} · {x.Target}
+                      {x.Decode ? tr("分离") : tr("混部")} · {x.Target}
                     </small>
                   </td>
                   <td>{fmt(x.Active)}</td>
@@ -416,7 +418,9 @@ function Recommendation({
       )}
       <div className="route-filter">
         <small>
-          评分越低越优。最多展示 256 条路径，成本单位为计费单位的百万分之一。
+          {tr(
+            "评分越低越优。最多展示 256 条路径，成本单位为计费单位的百万分之一。",
+          )}
         </small>
         {filtered.length > 0 && (
           <div className="flex wrap">
@@ -465,8 +469,8 @@ function ScopedRouting({ o, notify }: Context) {
   }, [o.Now, o.User.Scope, o.User.Tenant]);
   if (!v)
     return (
-      <Panel title="调度策略">
-        <Empty>{error || "正在读取就绪部署…"}</Empty>
+      <Panel title={tr("调度策略")}>
+        <Empty>{error || tr("正在读取就绪部署…")}</Empty>
       </Panel>
     );
   const p = v.Policy,
@@ -477,23 +481,29 @@ function ScopedRouting({ o, notify }: Context) {
     <>
       {error && <div className="error">{error}</div>}
       <Panel
-        title="调度策略"
+        title={tr("调度策略")}
         action={
           o.User.Role === "operator" && (
             <button onClick={() => edit(true)}>
               <Settings2 />
-              配置策略
+              {tr("配置策略")}
             </button>
           )
         }
       >
         <div className="route-summary">
           {[
-            ["已启用算法", strategies[p.Strategy] || "未配置"],
-            ["就绪部署", v.Nodes.length + " 个"],
-            ["允许集群", p.Sites.length + " 个"],
-            ["项目速率", v.Quota.RPS ? fmt(v.Quota.RPS) + " RPS" : "未设置"],
-            ["项目并发", v.Quota.InFlight ? fmt(v.Quota.InFlight) : "未设置"],
+            [tr("已启用算法"), strategies[p.Strategy] || tr("未配置")],
+            [tr("就绪部署"), v.Nodes.length + tr(" 个")],
+            [tr("允许集群"), p.Sites.length + tr(" 个")],
+            [
+              tr("项目速率"),
+              v.Quota.RPS ? fmt(v.Quota.RPS) + " RPS" : tr("未设置"),
+            ],
+            [
+              tr("项目并发"),
+              v.Quota.InFlight ? fmt(v.Quota.InFlight) : tr("未设置"),
+            ],
           ].map(([k, value]) => (
             <div key={k}>
               <small>{k}</small>
@@ -503,7 +513,10 @@ function ScopedRouting({ o, notify }: Context) {
         </div>
       </Panel>
       <div className="planning">
-        <Panel title="请求参数" action={<span className="chip">仅预览</span>}>
+        <Panel
+          title={tr("请求参数")}
+          action={<span className="chip">{tr("仅预览")}</span>}
+        >
           {p.Version && models.length ? (
             <form
               key={p.Version}
@@ -546,7 +559,7 @@ function ScopedRouting({ o, notify }: Context) {
               }}
             >
               <label>
-                模型与版本
+                {tr("模型与版本")}
                 <select name="model">
                   {models.map((m) => (
                     <option key={m}>{m}</option>
@@ -554,7 +567,7 @@ function ScopedRouting({ o, notify }: Context) {
                 </select>
               </label>
               <label>
-                来源集群
+                {tr("来源集群")}
                 <select name="origin">
                   {p.Sites.map((s) => (
                     <option key={s.Cluster}>{s.Cluster}</option>
@@ -563,27 +576,29 @@ function ScopedRouting({ o, notify }: Context) {
               </label>
               <div className="formGrid">
                 <label>
-                  推理阶段
+                  {tr("推理阶段")}
                   <select name="mode">
-                    <option value="auto">自动匹配</option>
-                    <option value="unified">混部</option>
+                    <option value="auto">{tr("自动匹配")}</option>
+                    <option value="unified">{tr("混部")}</option>
                     <option value="split" disabled={!p.AllowPD}>
                       Prefill / Decode
                     </option>
                   </select>
                 </label>
                 <label>
-                  优先级
+                  {tr("优先级")}
                   <select name="priority" defaultValue="1">
-                    {["低", "普通", "高", "紧急"].map((title, i) => (
-                      <option value={i} key={title}>
-                        {title}
-                      </option>
-                    ))}
+                    {[tr("低"), tr("普通"), tr("高"), tr("紧急")].map(
+                      (title, i) => (
+                        <option value={i} key={title}>
+                          {title}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
                 <label>
-                  输入 Token
+                  {tr("输入 Token")}
                   <input
                     type="number"
                     min={1}
@@ -594,7 +609,7 @@ function ScopedRouting({ o, notify }: Context) {
                   />
                 </label>
                 <label>
-                  输出上限
+                  {tr("输出上限")}
                   <input
                     type="number"
                     min={1}
@@ -606,9 +621,9 @@ function ScopedRouting({ o, notify }: Context) {
                 </label>
               </div>
               <label>
-                前缀分组
+                {tr("前缀分组")}
                 <select name="prefix">
-                  <option value="">全冷</option>
+                  <option value="">{tr("全冷")}</option>
                   {[
                     ...new Set(
                       v.Nodes.map((n) => n.Signal.Prefix).filter(Boolean),
@@ -619,7 +634,9 @@ function ScopedRouting({ o, notify }: Context) {
                 </select>
               </label>
               <small>
-                仅计算候选路径。真实请求仍需经过审批、签名与区域硬限额检查。
+                {tr(
+                  "仅计算候选路径。真实请求仍需经过审批、签名与区域硬限额检查。",
+                )}
               </small>
               {action.error}
               <button
@@ -627,11 +644,11 @@ function ScopedRouting({ o, notify }: Context) {
                 disabled={action.busy || !allowed || !!error}
               >
                 <Shuffle />
-                生成路由建议
+                {tr("生成路由建议")}
               </button>
             </form>
           ) : (
-            <Empty>请先配置允许的集群并确认模型已就绪。</Empty>
+            <Empty>{tr("请先配置允许的集群并确认模型已就绪。")}</Empty>
           )}
         </Panel>
         {selected ? (
@@ -639,23 +656,23 @@ function ScopedRouting({ o, notify }: Context) {
             result={selected}
             warning={
               error
-                ? "无法确认最新观测，以下仅保留历史预览。"
-                : previewWarning(selected, p.Version, v.Nodes, o.Now)
+                ? tr("无法确认最新观测，以下仅保留历史预览。")
+                : tr(previewWarning(selected, p.Version, v.Nodes, o.Now))
             }
           />
         ) : (
-          <Panel title="就绪部署">
+          <Panel title={tr("就绪部署")}>
             <div className="scroll">
               <table>
                 <thead>
                   <tr>
                     {[
-                      "部署",
-                      "阶段",
-                      "就绪副本",
+                      tr("部署"),
+                      tr("阶段"),
+                      tr("就绪副本"),
                       "KV",
-                      "首 Token",
-                      "逐 Token",
+                      tr("首 Token"),
+                      tr("逐 Token"),
                     ].map((k) => (
                       <th key={k}>{k}</th>
                     ))}
@@ -675,21 +692,29 @@ function ScopedRouting({ o, notify }: Context) {
                 </tbody>
               </table>
             </div>
-            {!v.Nodes.length && <Empty>目前没有就绪部署</Empty>}
+            {!v.Nodes.length && <Empty>{tr("目前没有就绪部署")}</Empty>}
           </Panel>
         )}
       </div>
-      <Panel title="调度历史" action={<small>最近 20 次预览</small>}>
+      <Panel
+        title={tr("调度历史")}
+        action={<small>{tr("最近 20 次预览")}</small>}
+      >
         {v.History.length ? (
           <div className="scroll">
             <table>
               <thead>
                 <tr>
-                  {["时间", "策略", "结论", "首选路径", "请求标识", ""].map(
-                    (k) => (
-                      <th key={k}>{k}</th>
-                    ),
-                  )}
+                  {[
+                    tr("时间"),
+                    tr("策略"),
+                    tr("结论"),
+                    tr("首选路径"),
+                    tr("请求标识"),
+                    "",
+                  ].map((k) => (
+                    <th key={k}>{k}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -706,7 +731,7 @@ function ScopedRouting({ o, notify }: Context) {
                     <td>{h.RequestID.slice(0, 12)}</td>
                     <td>
                       <button className="link" onClick={() => show(h)}>
-                        查看建议
+                        {tr("查看建议")}
                         <ArrowRight />
                       </button>
                     </td>
@@ -716,7 +741,7 @@ function ScopedRouting({ o, notify }: Context) {
             </table>
           </div>
         ) : (
-          <Empty>还没有预览记录</Empty>
+          <Empty>{tr("还没有预览记录")}</Empty>
         )}
       </Panel>
       {editing && (
@@ -726,7 +751,7 @@ function ScopedRouting({ o, notify }: Context) {
           close={() => edit(false)}
           saved={(policy) => {
             set({ ...v, Policy: policy });
-            notify("路由策略已更新");
+            notify(tr("路由策略已更新"));
           }}
         />
       )}

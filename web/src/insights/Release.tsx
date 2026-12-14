@@ -1,12 +1,13 @@
+import { tr, localizedLabels } from "../i18n";
 import { useState } from "react";
 import { request, uuid, when } from "../api";
 import { useAction } from "../ui";
 
-const actions = {
+const actions = localizedLabels({
   PUBLISH: "发布标定",
   INVALIDATE: "因漂移停用",
   WITHDRAW: "撤回并恢复前版",
-};
+});
 type Action = keyof typeof actions;
 export type Release = {
   Actor: string;
@@ -66,19 +67,20 @@ export function CalibrationRelease({
     });
   return (
     <div>
-      <small>复核版本摘要</small>
+      <small>{tr("复核版本摘要")}</small>
       <code>{candidate}</code>
       {history.map((r) => (
         <p key={r.Action}>
-          {when(r.At)} · {r.Actor} · {actions[r.Action]} · 标定版本{" "}
-          {r.Manifest.CalibrationVersion}
+          {when(r.At)} · {r.Actor} · {actions[r.Action]}
+          {tr(" · 标定版本")} {r.Manifest.CalibrationVersion}
           <code>{r.Manifest.Calibration}</code>
         </p>
       ))}
       {!last && (
         <p className="note">
-          发布需每个标定键至少 3 个留出样本，占比不低于
-          20%，且最近一次留出测量仍在快照时效内。
+          {tr(
+            "发布需每个标定键至少 3 个留出样本，占比不低于 20%，且最近一次留出测量仍在快照时效内。",
+          )}
         </p>
       )}
       {operator && (
@@ -94,17 +96,17 @@ export function CalibrationRelease({
         <div role="alert">
           <p className="warning">
             {pending === "PUBLISH"
-              ? "新标定将用于后续容量规划。原有配额需独立核验。"
+              ? tr("新标定将用于后续容量规划。原有配额需独立核验。")
               : pending === "INVALIDATE"
-                ? "停用后，缺少有效标定的规划会返回证据不足。"
-                : "将按更高版本号发布此前标定。部署和负载必须仍然匹配。"}
+                ? tr("停用后，缺少有效标定的规划会返回证据不足。")
+                : tr("将按更高版本号发布此前标定。部署和负载必须仍然匹配。")}
           </p>
           <div className="flex wrap">
             <button disabled={busy} onClick={() => choose(undefined)}>
-              取消
+              {tr("取消")}
             </button>
             <button disabled={busy} onClick={() => submit(pending)}>
-              确认{actions[pending]}
+              {tr("确认{action}").replace("{action}", actions[pending])}
             </button>
           </div>
         </div>

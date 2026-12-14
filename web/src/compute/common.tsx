@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useEffect, useState, useRef } from "react";
 import { request, uuid, type Context, fresh, latest } from "../api";
 import { Empty } from "../ui";
@@ -211,7 +212,7 @@ export function useSnapshot<T>(ctx: Context, path = "compute") {
         {error}
       </div>
     ) : !data ? (
-      <Empty>正在读取算力清单…</Empty>
+      <Empty>{tr("正在读取算力清单…")}</Empty>
     ) : null,
     reload: () => reload((k) => k + 1),
   };
@@ -239,7 +240,7 @@ export function value(fd: FormData, name: string) {
 export function deviceName(v: { SKU: string; MIG?: string }) {
   return v.SKU + (v.MIG ? "/" + v.MIG : "");
 }
-export const reason: Record<string, string> = {
+export const reason: Record<string, string> = localizedLabels({
   "source-unavailable": "源部署已变化或尚未通过健康检查，请刷新后重选。",
   "destination-unavailable":
     "确认目标已转正并持续健康至少 30 秒，核对双方代际和版本后再试。",
@@ -276,7 +277,7 @@ export const reason: Record<string, string> = {
   "insufficient-devices": "当前硬件无法容纳所有副本及其并行组。",
   "gpu-quota": "项目 GPU 配额不足。",
   "invalid-replicas": "请输入与当前副本数不同且符合扩缩容策略的值。",
-};
+});
 export function useMutation() {
   const last = useRef<{ signature: string; id: string } | null>(null);
   return async function mutate(
@@ -304,7 +305,7 @@ export function useMutation() {
 export function Engines({ data }: { data: Dashboard }) {
   return (
     <label>
-      推理引擎
+      {tr("推理引擎")}
       <select name="Engine">
         {data.Engines.map((e) => (
           <option key={e.Name} value={e.Name}>

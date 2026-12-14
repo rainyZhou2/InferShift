@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useEffect, useState } from "react";
 import { Boxes, Plus, Search } from "lucide-react";
 import { type Context, fmt, saveJSON, when } from "../api";
@@ -33,12 +34,12 @@ export { Onboarding } from "./onboarding";
 import { Catalog } from "./market";
 import { compatible } from "./capability";
 
-const stages: Record<string, string> = {
+const stages: Record<string, string> = localizedLabels({
   unified: "统一推理",
   prefill: "Prefill",
   decode: "Decode",
-};
-const scaleReasons: Record<string, string> = {
+});
+const scaleReasons: Record<string, string> = localizedLabels({
   WAIT_READY: "等待就绪",
   COOLDOWN: "伸缩冷却中",
   STABLE: "保持现有副本",
@@ -46,8 +47,8 @@ const scaleReasons: Record<string, string> = {
   ACTIVE: "在途请求增长",
   PREWARM: "计划预热",
   IDLE: "持续空闲",
-};
-const states: Record<string, string> = {
+});
+const states: Record<string, string> = localizedLabels({
   PENDING: "等待读回",
   EXPANDING: "扩容中",
   WARMING: "预热中",
@@ -55,7 +56,7 @@ const states: Record<string, string> = {
   HOLD: "冻结",
   STOPPED: "已停止",
   CANCELLING: "等待清理",
-};
+});
 type Props = {
   data: Dashboard;
   ctx: Context;
@@ -67,7 +68,7 @@ function Publish({ data, finish, close }: Props) {
   const { busy, error, run } = useAction();
   const mutate = useMutation();
   return (
-    <Sheet title="登记模型版本" close={close}>
+    <Sheet title={tr("登记模型版本")} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -81,23 +82,23 @@ function Publish({ data, finish, close }: Props) {
           };
           run(async () => {
             await mutate("models", { Artifact });
-            finish("版本已登记");
+            finish(tr("版本已登记"));
           });
         }}
       >
         <div className="formGrid">
           <label>
-            模型标识
+            {tr("模型标识")}
             <input name="Model" required maxLength={63} placeholder="chat" />
           </label>
           <label>
-            版本号
+            {tr("版本号")}
             <input name="Version" required maxLength={63} placeholder="v1.0" />
           </label>
         </div>
         <Engines data={data} />
         <label>
-          镜像地址
+          {tr("镜像地址")}
           <input
             name="Image"
             placeholder="registry.example.com/model@sha256:…"
@@ -107,16 +108,17 @@ function Publish({ data, finish, close }: Props) {
         </label>
         <ArtifactFields />
         <p className="note">
-          版本登记后不可覆盖。镜像须包含模型文件并在代理的允许列表中。vLLM 和
-          SGLang 从 /models 加载，其他引擎使用镜像内的启动入口。
+          {tr(
+            "版本登记后不可覆盖。镜像须包含模型文件并在代理的允许列表中。vLLM 和 SGLang 从 /models 加载，其他引擎使用镜像内的启动入口。",
+          )}
         </p>
         {error}
         <footer>
           <button type="button" onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button className="primary" disabled={busy}>
-            确认登记
+            {tr("确认登记")}
           </button>
         </footer>
       </form>
@@ -140,7 +142,7 @@ function useSelection(initial: string, candidates: Map<string, string>) {
     choose: (key: string) => set({ key, signature: candidates.get(key) }),
     missing: !valid && (
       <option value="" disabled>
-        {selected.key ? selected.key + " · 请重新选择" : "请选择"}
+        {selected.key ? selected.key + tr(" · 请重新选择") : tr("请选择")}
       </option>
     ),
   };
@@ -196,7 +198,7 @@ function Deploy({
   const permitted = compatible(data, siteConfig, chosen, stage);
   const valid = !!target && !!sku.value && !!artifact.value && permitted;
   return (
-    <Sheet title="新建部署" close={close}>
+    <Sheet title={tr("新建部署")} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -230,18 +232,18 @@ function Deploy({
               Spec,
               ClusterGeneration: target.Generation,
             });
-            finish("部署已提交，等待代理预热");
+            finish(tr("部署已提交，等待代理预热"));
           });
         }}
       >
         <label>
-          部署标识
+          {tr("部署标识")}
           <input name="ID" required maxLength={63} placeholder="chat-east-v1" />
         </label>
         <label>
-          模型版本
+          {tr("模型版本")}
           <select
-            aria-label="模型版本"
+            aria-label={tr("模型版本")}
             name="Artifact"
             required
             value={artifact.value}
@@ -260,7 +262,7 @@ function Deploy({
         </label>
         <div className="formGrid">
           <label>
-            目标集群
+            {tr("目标集群")}
             <select
               value={site.value}
               required
@@ -273,7 +275,7 @@ function Deploy({
             </select>
           </label>
           <label>
-            服务阶段
+            {tr("服务阶段")}
             <select
               name="Stage"
               value={stage}
@@ -287,7 +289,7 @@ function Deploy({
             </select>
           </label>
           <label>
-            GPU 型号
+            {tr("GPU 型号")}
             <select
               name="SKU"
               value={sku.value}
@@ -298,7 +300,8 @@ function Deploy({
               {cards.map((h) => (
                 <option value={deviceName(h)} key={deviceName(h)}>
                   {deviceName(h)} · {Math.max(0, h.GPUs - h.Reserved)}{" "}
-                  {h.MIG ? "个分片" : "张"}未预留
+                  {h.MIG ? tr("个分片") : tr("张")}
+                  {tr("未预留")}
                 </option>
               ))}
             </select>
@@ -306,19 +309,19 @@ function Deploy({
           <Fragmentation hardware={card} />
           {!card?.MIG && (
             <label>
-              节点内拓扑
+              {tr("节点内拓扑")}
               <select name="Topology">
-                <option value="">不限</option>
-                <option value="NUMA">同一 NUMA 节点</option>
-                <option value="NVLINK">NVLink 全互联</option>
-                <option value="NUMA_NVLINK">同 NUMA 且全互联</option>
+                <option value="">{tr("不限")}</option>
+                <option value="NUMA">{tr("同一 NUMA 节点")}</option>
+                <option value="NVLINK">{tr("NVLink 全互联")}</option>
+                <option value="NUMA_NVLINK">{tr("同 NUMA 且全互联")}</option>
               </select>
             </label>
           )}
           <label>
-            限定可用区
+            {tr("限定可用区")}
             <select name="Zone" key={site.value + sku.value}>
-              <option value="">不限</option>
+              <option value="">{tr("不限")}</option>
               {Array.from(
                 new Set(card?.Hosts?.map((h) => h.Zone).filter(Boolean)),
               )
@@ -329,33 +332,34 @@ function Deploy({
             </select>
           </label>
           <label>
-            每设备最低显存（MiB）
+            {tr("每设备最低显存（MiB）")}
             <input
               name="MinMemoryMiB"
               type="number"
               min="1"
               max={67108864}
-              placeholder="不限"
+              placeholder={tr("不限")}
             />
           </label>
           <label>
-            预热后稳定时间（秒）
+            {tr("预热后稳定时间（秒）")}
             <input
               name="MinReadySec"
               type="number"
               min="1"
               max={86400}
-              placeholder="按首次健康读回"
+              placeholder={tr("按首次健康读回")}
             />
           </label>
           <label>
             <span>
-              <input type="checkbox" name="Pack" /> 优先填满零散空位并绑定节点
+              <input type="checkbox" name="Pack" />
+              {tr(" 优先填满零散空位并绑定节点")}
             </span>
           </label>
           {!card?.MIG && runtime?.MaxNodes && (
             <label>
-              每副本节点数
+              {tr("每副本节点数")}
               <select
                 value={size}
                 onChange={(e) => {
@@ -373,12 +377,13 @@ function Deploy({
           )}
           {size > 1 && (
             <small>
-              每个部署管理一个并行组。总 GPU
-              数须能被节点数整除。任一节点缺失会使整组暂停接流。
+              {tr(
+                "每个部署管理一个并行组。总 GPU 数须能被节点数整除。任一节点缺失会使整组暂停接流。",
+              )}
             </small>
           )}
           <label>
-            {card?.MIG ? "每副本分片数" : "每副本 GPU 数"}
+            {card?.MIG ? tr("每副本分片数") : tr("每副本 GPU 数")}
             <input
               name="Parallel"
               type="number"
@@ -391,7 +396,7 @@ function Deploy({
             />
           </label>
           <label>
-            初始副本数
+            {tr("初始副本数")}
             <input
               name="Replicas"
               key={size}
@@ -403,21 +408,21 @@ function Deploy({
             />
           </label>
           <label>
-            伸缩策略
+            {tr("伸缩策略")}
             <select
               disabled={size > 1}
               value={automatic ? "auto" : "manual"}
               onChange={(e) => toggle(e.target.value === "auto")}
             >
-              <option value="manual">手动</option>
-              <option value="auto">按等待队列</option>
+              <option value="manual">{tr("手动")}</option>
+              <option value="auto">{tr("按等待队列")}</option>
             </select>
           </label>
           {automatic && (
             <>
               <ElasticFields />
               <label>
-                最少副本
+                {tr("最少副本")}
                 <input
                   type="number"
                   name="Min"
@@ -428,7 +433,7 @@ function Deploy({
                 />
               </label>
               <label>
-                最多副本
+                {tr("最多副本")}
                 <input
                   type="number"
                   name="Max"
@@ -439,7 +444,7 @@ function Deploy({
                 />
               </label>
               <label>
-                每副本队列目标
+                {tr("每副本队列目标")}
                 <input
                   type="number"
                   name="TargetQueue"
@@ -450,7 +455,7 @@ function Deploy({
                 />
               </label>
               <label>
-                冷却时间（秒）
+                {tr("冷却时间（秒）")}
                 <input
                   type="number"
                   name="CooldownSec"
@@ -464,28 +469,32 @@ function Deploy({
           )}
         </div>
         <small>
-          新部署初始权重为
-          0。只有副本就绪、预热和负载读回均通过，才能加入路由候选。
+          {tr(
+            "新部署初始权重为 0。只有副本就绪、预热和负载读回均通过，才能加入路由候选。",
+          )}
         </small>
         {!valid ? (
           <div role="alert" className="error">
             {!permitted && target && chosen
-              ? "站点只读或未声明此镜像及服务阶段的适配能力。"
-              : "部署目标已失效或缺少设备证据，请重新选择并核对集群、型号和模型版本。"}
+              ? tr("站点只读或未声明此镜像及服务阶段的适配能力。")
+              : tr(
+                  "部署目标已失效或缺少设备证据，请重新选择并核对集群、型号和模型版本。",
+                )}
           </div>
         ) : (
           <p className="note">
-            {artifact.value} · {site.value} · 集群代际 {target?.Generation} ·{" "}
-            {sku.value}
+            {artifact.value} · {site.value}
+            {tr(" · 集群代际 ")}
+            {target?.Generation} · {sku.value}
           </p>
         )}
         {error}
         <footer>
           <button type="button" onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button className="primary" disabled={busy || !valid}>
-            提交部署
+            {tr("提交部署")}
           </button>
         </footer>
       </form>
@@ -493,7 +502,7 @@ function Deploy({
   );
 }
 
-const actions: Record<string, string> = {
+const actions: Record<string, string> = localizedLabels({
   PROMOTE: "设为主版本",
   RESTORE: "恢复已验收主版本",
   CANARY: "开启灰度",
@@ -506,7 +515,7 @@ const actions: Record<string, string> = {
   ARCHIVE: "归档已停止的部署",
   PREPARE: "蓝绿预备",
   BLUE_GREEN: "切换到绿环境",
-};
+});
 function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
   const { busy, error, run } = useAction();
   const mutate = useMutation();
@@ -577,32 +586,36 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
     version === r.Version &&
     (!preparing || (!!current && peerRevision === peerKey));
   const values = [
-    ["模型版本", s.Model + " · " + s.Version],
-    ["集群 / 阶段", s.Cluster + " · " + stages[s.Stage]],
-    ["服务地址", r.Service + ":8000"],
-    ["配置代际", r.Generation],
-    ["实际 / 期望副本", b.Actual + " / " + s.Replicas],
-    ["已预留", r.Reserved + " × " + deviceName(s)],
-    ...(r.Hosts?.length ? [["绑定节点", r.Hosts.join("、")]] : []),
+    [tr("模型版本"), s.Model + " · " + s.Version],
+    [tr("集群 / 阶段"), s.Cluster + " · " + stages[s.Stage]],
+    [tr("服务地址"), r.Service + ":8000"],
+    [tr("配置代际"), r.Generation],
+    [tr("实际 / 期望副本"), b.Actual + " / " + s.Replicas],
+    [tr("已预留"), r.Reserved + " × " + deviceName(s)],
+    ...(r.Hosts?.length ? [[tr("绑定节点"), r.Hosts.join(tr("、"))]] : []),
     ...(b.PodHosts
       ? [
           [
-            "实际 Pod 分布",
+            tr("实际 Pod 分布"),
             Object.entries(b.PodHosts)
               .map(([name, count]) => name + " × " + count)
-              .join("、"),
+              .join(tr("、")),
           ],
         ]
       : []),
-    ...(s.MinMemoryMiB ? [["单设备最小显存", s.MinMemoryMiB + " MiB"]] : []),
-    ...(s.Zone ? [["可用区", s.Zone]] : []),
-    ...(s.Topology ? [["节点内拓扑", s.Topology]] : []),
-    ...(s.MinReadySec ? [["预热后稳定时间", s.MinReadySec + " 秒"]] : []),
-    ...(r.Source ? [["迁移来源", r.Source]] : []),
+    ...(s.MinMemoryMiB
+      ? [[tr("单设备最小显存"), s.MinMemoryMiB + " MiB"]]
+      : []),
+    ...(s.Zone ? [[tr("可用区"), s.Zone]] : []),
+    ...(s.Topology ? [[tr("节点内拓扑"), s.Topology]] : []),
+    ...(s.MinReadySec
+      ? [[tr("预热后稳定时间"), s.MinReadySec + tr(" 秒")]]
+      : []),
+    ...(r.Source ? [[tr("迁移来源"), r.Source]] : []),
     ...(advice
       ? [
           [
-            "伸缩建议",
+            tr("伸缩建议"),
             advice.Current +
               " → " +
               advice.Desired +
@@ -611,75 +624,86 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
           ],
         ]
       : []),
-    ["运行时版本", b.RuntimeVersion || "未声明"],
-    ["每副本节点数", s.NodesPerReplica || 1],
+    [tr("运行时版本"), b.RuntimeVersion || tr("未声明")],
+    [tr("每副本节点数"), s.NodesPerReplica || 1],
     [
-      "验收主版本",
-      principal ? principal.ID + " · " + principal.Version : "尚未验收",
+      tr("验收主版本"),
+      principal ? principal.ID + " · " + principal.Version : tr("尚未验收"),
     ],
     ...(s.NodesPerReplica
-      ? [["已核实成员", (b.VerifiedRanks || 0) + " / " + s.NodesPerReplica]]
+      ? [[tr("已核实成员"), (b.VerifiedRanks || 0) + " / " + s.NodesPerReplica]]
       : []),
-    ["预热证据", b.Warm ? "已通过" : "待确认"],
-    ["活动请求 / 队列", b.Measured ? b.Active + " / " + b.Queue : "未知"],
-    ["候选权重", r.Weight],
-    ["原版本", r.Prior || "—"],
+    [tr("预热证据"), b.Warm ? tr("已通过") : tr("待确认")],
     [
-      "伸缩策略",
+      tr("活动请求 / 队列"),
+      b.Measured ? b.Active + " / " + b.Queue : tr("未知"),
+    ],
+    [tr("候选权重"), r.Weight],
+    [tr("原版本"), r.Prior || "—"],
+    [
+      tr("伸缩策略"),
       a.Max
         ? a.Min +
           "–" +
           a.Max +
-          " 副本 · 队列目标 " +
+          tr(" 副本 · 队列目标 ") +
           a.TargetQueue +
           " · " +
           a.CooldownSec +
-          " 秒"
-        : "手动",
+          tr(" 秒")
+        : tr("手动"),
     ],
-    ["上次变更", when(r.Changed)],
+    [tr("上次变更"), when(r.Changed)],
   ];
   return (
     <Sheet title={s.ID + " · " + states[r.State]} close={close}>
       {frozen && (
         <p className="note">
-          该组已停流。确认所有成员空闲后，可在原主版本恢复。
+          {tr("该组已停流。确认所有成员空闲后，可在原主版本恢复。")}
         </p>
       )}
       {r.Cancel && (
         <p className="note">
           {b.Cleanup === "ABSENT"
-            ? "原对象不存在，已建立零副本代际记录。"
+            ? tr("原对象不存在，已建立零副本代际记录。")
             : b.Cleanup === "STOPPED"
-              ? "代理已读回零副本。"
-              : "正在核验零副本代际和 Pod 清单。未确认前保留预留。"}
+              ? tr("代理已读回零副本。")
+              : tr("正在核验零副本代际和 Pod 清单。未确认前保留预留。")}
         </p>
       )}
       {pending && (
         <div className="error">
-          等待核销对象版本 {pending.ResourceVersion}{" "}
-          的写入。请保持代理运行，核销后再重试排空。
+          {tr("等待核销对象版本 ")}
+          {pending.ResourceVersion}{" "}
+          {tr("的写入。请保持代理运行，核销后再重试排空。")}
         </div>
       )}
       {r.State === "EXPANDING" && (
         <p className="note">
-          扩容中，当前只计入已核验的 {b.Ready}{" "}
-          个副本。若下一次读回不完整将暂停接流。
+          {tr("扩容中，当前只计入已核验的 ")}
+          {b.Ready} {tr("个副本。若下一次读回不完整将暂停接流。")}
         </p>
       )}
       {r.Artifact.WeightsDigest && (
         <p className="note" style={{ overflowWrap: "anywhere" }}>
-          权重摘要 {r.Artifact.WeightsDigest}
+          {tr("权重摘要 ")}
+          {r.Artifact.WeightsDigest}
           <br />
-          分词器摘要 {r.Artifact.TokenizerDigest}
+          {tr("分词器摘要 ")}
+          {r.Artifact.TokenizerDigest}
           <br />
           {b.WeightsDigest === r.Artifact.WeightsDigest &&
           b.TokenizerDigest === r.Artifact.TokenizerDigest
-            ? "运行时摘要一致"
-            : "待核对运行时摘要"}
+            ? tr("运行时摘要一致")
+            : tr("待核对运行时摘要")}
         </p>
       )}
-      {b.Issue && <div className="error">代理未确认 · {b.Issue}</div>}
+      {b.Issue && (
+        <div className="error">
+          {tr("代理未确认 · ")}
+          {b.Issue}
+        </div>
+      )}
       <div className="facts">
         {values.map(([k, v]) => (
           <div key={k}>
@@ -689,12 +713,12 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
         ))}
       </div>
       <Evidence release={r} data={data} now={ctx.o.Now} />
-      <small>镜像摘要</small>
+      <small>{tr("镜像摘要")}</small>
       <p style={{ overflowWrap: "anywhere" }}>{r.Artifact.Image}</p>
       {ctx.o.User.Role === "operator" && (
         <>
           {r.Source && <MoveCompletion target={r} all={all} finish={finish} />}
-          <h3>管理部署</h3>
+          <h3>{tr("管理部署")}</h3>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -711,12 +735,12 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
                   },
                   version,
                 );
-                finish("部署变更已保存");
+                finish(tr("部署变更已保存"));
               });
             }}
           >
             <label>
-              变更操作
+              {tr("变更操作")}
               <select
                 value={validAction ? action : ""}
                 onChange={(e) => {
@@ -726,7 +750,7 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
                 }}
                 required
               >
-                <option value="">选择操作</option>
+                <option value="">{tr("选择操作")}</option>
                 {options.map((k) => (
                   <option key={k} value={k}>
                     {actions[k]}
@@ -739,7 +763,7 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
             )}
             {action === "CANARY" && (
               <label>
-                灰度权重（%）
+                {tr("灰度权重（%）")}
                 <input
                   type="number"
                   min="1"
@@ -752,7 +776,7 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
             )}
             {action === "SCALE" && (
               <label>
-                目标副本数
+                {tr("目标副本数")}
                 <input
                   type="number"
                   min="0"
@@ -765,7 +789,7 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
             )}
             {action && <p className="note">{rolloutHint(action)}</p>}
             {version > 0 && action && !validAction && (
-              <p className="error">部署已更新，请重新选择操作。</p>
+              <p className="error">{tr("部署已更新，请重新选择操作。")}</p>
             )}
             {error}
             <footer>
@@ -782,10 +806,10 @@ function Details({ ctx, data, close, finish, id }: Props & { id: string }) {
                   )
                 }
               >
-                导出证据
+                {tr("导出证据")}
               </button>
               <button className="primary" disabled={busy || !validAction}>
-                确认变更
+                {tr("确认变更")}
               </button>
             </footer>
           </form>
@@ -827,14 +851,14 @@ export function Models(ctx: Context) {
     <>
       {error}
       <Panel
-        title="模型仓库"
+        title={tr("模型仓库")}
         action={
           <div className="toolbar">
-            <button onClick={() => set("history")}>发布归档</button>
+            <button onClick={() => set("history")}>{tr("发布归档")}</button>
             {operator && (
               <button onClick={() => set("publish")}>
                 <Plus />
-                登记版本
+                {tr("登记版本")}
               </button>
             )}
           </div>
@@ -842,22 +866,28 @@ export function Models(ctx: Context) {
       >
         {data.Artifacts.length >= 922 && (
           <p role="alert" className="error">
-            已登记 {data.Artifacts.length} / 1,024
-            个模型版本，请归档不再使用的版本。
+            {tr("已登记 ")}
+            {data.Artifacts.length}
+            {tr(" / 1,024 个模型版本，请归档不再使用的版本。")}
           </p>
         )}
         {data.Artifacts.length === 0 ? (
-          <Empty>登记第一个模型版本以创建部署</Empty>
+          <Empty>{tr("登记第一个模型版本以创建部署")}</Empty>
         ) : (
           <div className="scroll" style={{ maxHeight: 235 }}>
             <table>
               <thead>
                 <tr>
-                  {["模型", "版本", "引擎", "镜像摘要", "部署数", ""].map(
-                    (k) => (
-                      <th key={k}>{k}</th>
-                    ),
-                  )}
+                  {[
+                    tr("模型"),
+                    tr("版本"),
+                    tr("引擎"),
+                    tr("镜像摘要"),
+                    tr("部署数"),
+                    "",
+                  ].map((k) => (
+                    <th key={k}>{k}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -889,12 +919,12 @@ export function Models(ctx: Context) {
                               set("archive");
                             }}
                           >
-                            归档版本
+                            {tr("归档版本")}
                           </button>
                         )}
                         {operator && (
                           <button className="link" onClick={() => deploy(key)}>
-                            部署此版本
+                            {tr("部署此版本")}
                           </button>
                         )}
                       </td>
@@ -907,7 +937,7 @@ export function Models(ctx: Context) {
         )}
       </Panel>
       <Panel
-        title="模型部署"
+        title={tr("模型部署")}
         action={
           operator && (
             <div className="toolbar">
@@ -915,7 +945,7 @@ export function Models(ctx: Context) {
                 disabled={!data.Artifacts.length}
                 onClick={() => set("schedule")}
               >
-                批量调度与迁移
+                {tr("批量调度与迁移")}
               </button>
               <button
                 className="primary"
@@ -923,7 +953,7 @@ export function Models(ctx: Context) {
                 onClick={() => deploy("")}
               >
                 <Boxes />
-                新建部署
+                {tr("新建部署")}
               </button>
             </div>
           )
@@ -933,38 +963,41 @@ export function Models(ctx: Context) {
           <div className="search">
             <Search size={15} />
             <input
-              aria-label="搜索部署"
-              placeholder="搜索部署、模型、集群或引擎"
+              aria-label={tr("搜索部署")}
+              placeholder={tr("搜索部署、模型、集群或引擎")}
               value={query}
               onChange={(e) => search(e.target.value)}
             />
           </div>
           <small>
-            项目 GPU 预留 {fmt(data.UsedGPUs)} / {data.QuotaGPUs || "不限"}
+            {tr("项目 GPU 预留 ")}
+            {fmt(data.UsedGPUs)} / {data.QuotaGPUs || tr("不限")}
           </small>
         </div>
         {data.Clusters.filter((c) => c.Releases.length >= 116).map((c) => (
           <p className="error" role="alert" key={c.Cluster}>
-            {c.Cluster} 已使用 {c.Releases.length} / 128
-            个部署名额，请归档已停止的部署。
+            {c.Cluster}
+            {tr(" 已使用 ")}
+            {c.Releases.length}
+            {tr(" / 128 个部署名额，请归档已停止的部署。")}
           </p>
         ))}
         {!rows.length ? (
-          <Empty>暂无匹配的部署</Empty>
+          <Empty>{tr("暂无匹配的部署")}</Empty>
         ) : (
           <div className="scroll">
             <table>
               <thead>
                 <tr>
                   {[
-                    "部署",
-                    "模型版本",
-                    "阶段",
-                    "集群",
-                    "就绪副本",
+                    tr("部署"),
+                    tr("模型版本"),
+                    tr("阶段"),
+                    tr("集群"),
+                    tr("就绪副本"),
                     "GPU",
-                    "候选权重",
-                    "状态",
+                    tr("候选权重"),
+                    tr("状态"),
                   ].map((k) => (
                     <th key={k}>{k}</th>
                   ))}
@@ -1007,7 +1040,7 @@ export function Models(ctx: Context) {
                           }
                         >
                           <i />
-                          {good ? states[r.State] : "证据失效"}
+                          {good ? states[r.State] : tr("证据失效")}
                         </span>
                       </td>
                     </tr>

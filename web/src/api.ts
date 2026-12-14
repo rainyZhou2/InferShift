@@ -1,3 +1,4 @@
+import { tr, localizedLabels, locale, type Locale } from "./i18n";
 export type Rules = { Util: number; KV: number; TTFT: number; TPOT: number };
 export type Sample = Rules & {
   Latency?: "MEASURED" | "SINGLE_TOKEN" | "MISSING";
@@ -168,7 +169,7 @@ let token = "";
 export function signIn(value: string) {
   token = value.trim();
 }
-const messages: Record<string, string> = {
+const messages: Record<string, string> = localizedLabels({
   "atomic-manifest-conflict": "分片清单与当前计划不一致，请重新核对评估证据。",
   "atomic-not-ready": "尚未确认整组授权，请检查入口回执。",
   "organization-budget":
@@ -202,13 +203,16 @@ const messages: Record<string, string> = {
   "simulation-timeout": "仿真超出计算预算，请缩小负载",
   unavailable: "服务暂时不可用",
   "scope-conflict": "业务域已绑定其他租户",
-};
+});
 export class ApiError extends Error {
   constructor(
     public status: number,
-    code: string,
+    readonly code: string,
   ) {
-    super(messages[code] || code);
+    super();
+  }
+  get message() {
+    return messages[this.code] || this.code || tr("请求失败 ") + this.status;
   }
 }
 export function uuid() {
@@ -261,7 +265,7 @@ export async function sendJSON<T>(
   });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, detail.code || "请求失败 " + res.status);
+    throw new ApiError(res.status, detail.code || "");
   }
   return { data: (await res.json()) as T, headers: res.headers };
 }
@@ -276,7 +280,7 @@ export function status(c: Cluster, o: Overview) {
   if (!latest(c)?.Healthy) return "UNHEALTHY";
   return c.Alarms.some((a) => !a.Resolved) ? "WARNING" : "ACTIVE";
 }
-export const stateText: Record<string, string> = {
+export const stateText: Record<string, string> = localizedLabels({
   RUNNING: "执行中",
   APPROVAL: "等待审批",
   AUTHORIZED: "已批准",
@@ -306,8 +310,8 @@ export const stateText: Record<string, string> = {
   BLOCKED: "已阻断",
   EXPIRED: "已过期",
   FAILED: "失败",
-};
-export const actionText: Record<string, string> = {
+});
+export const actionText: Record<string, string> = localizedLabels({
   REGISTER: "接入集群",
   EDIT: "编辑配置",
   ACTIVATE: "启用集群",
@@ -322,23 +326,23 @@ export const actionText: Record<string, string> = {
   HOLD: "冻结",
   REVOKE: "撤销",
   COMPENSATE: "补偿回收",
-};
+});
 export const fmt = (n: number) =>
-  n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  n.toLocaleString(locale, { maximumFractionDigits: 1 });
 export const latencyText = (ms: number, singleToken = false) =>
-  ms > 0 ? fmt(ms) + " ms" : singleToken ? "不适用" : "缺测";
+  ms > 0 ? fmt(ms) + " ms" : singleToken ? tr("不适用") : tr("缺测");
 export const clock = (ts: number) =>
-  new Date(ts * 1000).toLocaleTimeString("zh-CN", { hour12: false });
-export const when = (ts: number) =>
-  new Date(ts * 1000).toLocaleString("zh-CN", { hour12: false });
+  new Date(ts * 1000).toLocaleTimeString(locale, { hour12: false });
+export const when = (ts: number, language: Locale = locale) =>
+  new Date(ts * 1000).toLocaleString(language, { hour12: false });
 export const age = (ts: number, o: Overview) => {
   const d = o.Now - ts;
   return d < 5
-    ? "刚刚"
+    ? tr("刚刚")
     : d < 60
-      ? d + " 秒前"
+      ? d + tr(" 秒前")
       : d < 3600
-        ? Math.floor(d / 60) + " 分钟前"
+        ? Math.floor(d / 60) + tr(" 分钟前")
         : when(ts);
 };
 export function alarms(o: Overview): AlarmRow[] {
@@ -346,7 +350,7 @@ export function alarms(o: Overview): AlarmRow[] {
     cluster.Alarms.map((a) => ({ ...a, cluster })),
   ).sort((a, b) => b.Opened - a.Opened);
 }
-export const metricName: Record<string, string> = {
+export const metricName: Record<string, string> = localizedLabels({
   LATENCY_MISSING: "时延观测缺失",
   TTFT: "首 Token 延迟",
   TPOT: "逐 Token 延迟",
@@ -354,7 +358,7 @@ export const metricName: Record<string, string> = {
   KV: "KV 缓存占用",
   UNHEALTHY: "健康检查失败",
   OFFLINE: "集群心跳超时",
-};
+});
 export const unit = (k: string) =>
   ["GPU", "KV", "Util"].includes(k) ? "%" : " ms";
 export type Context = {

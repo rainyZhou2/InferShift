@@ -1,3 +1,4 @@
+import { tr, localizedLabels, displayName } from "../i18n";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import {
@@ -66,7 +67,7 @@ type Execution = {
   History: { At: number; Actor: string; Action: string; Result: string }[];
 };
 type Board = { Recipes: Definition[]; Runs: Execution[]; Next: string };
-const kinds: Record<string, string> = {
+const kinds: Record<string, string> = localizedLabels({
   CHECK: "健康检查",
   EVALUATE: "故障评估",
   WAIT: "等待",
@@ -77,19 +78,19 @@ const kinds: Record<string, string> = {
   HOLD: "冻结计划",
   REVOKE: "撤销计划",
   COMPENSATE: "补偿回收",
-};
-const conditions: Record<string, string> = {
+});
+const conditions: Record<string, string> = localizedLabels({
   ALWAYS: "始终",
   HEALTHY: "健康时",
   UNHEALTHY: "异常时",
   CRITICAL: "存在严重告警",
-};
-const triggers: Record<string, string> = {
+});
+const triggers: Record<string, string> = localizedLabels({
   MANUAL: "手动",
   INTERVAL: "定时",
   ALARM: "告警触发",
-};
-const labels: Record<string, string> = {
+});
+const labels: Record<string, string> = localizedLabels({
   ...actionText,
   ...kinds,
   ...triggers,
@@ -111,7 +112,7 @@ const labels: Record<string, string> = {
   MISSING: "缺失",
   STALE: "过期",
   FRESH: "有效",
-};
+});
 const options = (values: Record<string, string>) =>
   Object.entries(values).map(([k, v]) => (
     <option key={k} value={k}>
@@ -164,7 +165,11 @@ function Editor({
     set(next);
   }
   return (
-    <Sheet wide title={item ? "编辑工作流" : "新建工作流"} close={close}>
+    <Sheet
+      wide
+      title={item ? tr("编辑工作流") : tr("新建工作流")}
+      close={close}
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -192,7 +197,7 @@ function Editor({
             });
             await save();
             close();
-            ctx.notify("流程已保存");
+            ctx.notify(tr("流程已保存"));
           });
         }}
       >
@@ -202,7 +207,7 @@ function Editor({
         >
           <div className="formGrid">
             <label>
-              流程名称
+              {tr("流程名称")}
               <input
                 name="name"
                 required
@@ -211,7 +216,7 @@ function Editor({
               />
             </label>
             <label>
-              目标集群
+              {tr("目标集群")}
               <select
                 name="cluster"
                 value={target}
@@ -220,25 +225,26 @@ function Editor({
               >
                 {missingTarget && (
                   <option value={target} disabled>
-                    {target || "目标集群"} · 不可用
+                    {target || tr("目标集群")}
+                    {tr(" · 不可用")}
                   </option>
                 )}
                 {clusters.map((c) => (
                   <option key={c.ID} value={c.ID}>
-                    {c.Name} · {c.Pool}
+                    {displayName(ctx.o, c)} · {c.Pool}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              触发方式
+              {tr("触发方式")}
               <select value={trigger} onChange={(e) => choose(e.target.value)}>
                 {options(triggers)}
               </select>
             </label>
             {trigger === "ALARM" && (
               <label>
-                告警类型
+                {tr("告警类型")}
                 <select name="signal" defaultValue={item?.Signal}>
                   {options(metricName)}
                 </select>
@@ -246,7 +252,7 @@ function Editor({
             )}
             {trigger === "INTERVAL" && (
               <label>
-                间隔秒数
+                {tr("间隔秒数")}
                 <input
                   type="number"
                   name="interval"
@@ -259,7 +265,7 @@ function Editor({
             )}
             {needsPlan && (
               <label>
-                绑定计划
+                {tr("绑定计划")}
                 <select
                   name="plan"
                   required
@@ -268,7 +274,7 @@ function Editor({
                 >
                   {missingPlan && (
                     <option value={plan} disabled>
-                      {plan ? plan + " · 不可用" : "请选择占用中的计划"}
+                      {plan ? plan + tr(" · 不可用") : tr("请选择占用中的计划")}
                     </option>
                   )}
                   {plans.map((p) => (
@@ -281,14 +287,14 @@ function Editor({
             )}
           </div>
           <div className="between">
-            <h3>执行步骤</h3>
+            <h3>{tr("执行步骤")}</h3>
             <button
               type="button"
               disabled={steps.length >= 24}
               onClick={() => set([...steps, step("CHECK")])}
             >
               <Plus />
-              添加步骤
+              {tr("添加步骤")}
             </button>
           </div>
           <ol className="opsLine">
@@ -296,14 +302,14 @@ function Editor({
               <li key={i}>
                 <div className="opStep">
                   <select
-                    aria-label={"步骤 " + (i + 1)}
+                    aria-label={tr("步骤 ") + (i + 1)}
                     value={s.Kind}
                     onChange={(e) => update(i, { Kind: e.target.value })}
                   >
                     {options(kinds)}
                   </select>
                   <select
-                    aria-label="执行条件"
+                    aria-label={tr("执行条件")}
                     value={s.When || "ALWAYS"}
                     onChange={(e) => update(i, { When: e.target.value })}
                   >
@@ -312,7 +318,7 @@ function Editor({
                   <div className="flex">
                     <button
                       type="button"
-                      aria-label="上移"
+                      aria-label={tr("上移")}
                       className="icon"
                       disabled={!i}
                       onClick={() => move(i, i - 1)}
@@ -321,7 +327,7 @@ function Editor({
                     </button>
                     <button
                       type="button"
-                      aria-label="下移"
+                      aria-label={tr("下移")}
                       className="icon"
                       disabled={i === steps.length - 1}
                       onClick={() => move(i, i + 1)}
@@ -331,7 +337,7 @@ function Editor({
                     <button
                       type="button"
                       className="icon"
-                      aria-label="移除步骤"
+                      aria-label={tr("移除步骤")}
                       disabled={steps.length === 1}
                       onClick={() => set(steps.filter((_, j) => j !== i))}
                     >
@@ -341,7 +347,7 @@ function Editor({
                 </div>
                 {s.Kind === "WAIT" && (
                   <label>
-                    等待秒数
+                    {tr("等待秒数")}
                     <input
                       value={s.DelaySec}
                       type="number"
@@ -357,7 +363,9 @@ function Editor({
             ))}
           </ol>
           <small>
-            改变集群状态或收回计划前，每一步均需独立审批。编辑不会改变正在执行的版本。
+            {tr(
+              "改变集群状态或收回计划前，每一步均需独立审批。编辑不会改变正在执行的版本。",
+            )}
           </small>
           <label className="opToggle">
             <input
@@ -365,24 +373,24 @@ function Editor({
               name="enabled"
               defaultChecked={item?.Enabled ?? true}
             />
-            启用此流程
+            {tr("启用此流程")}
           </label>
         </fieldset>
         {blocked && (
           <div role="alert" className="error">
-            目标集群或绑定计划不可用，请核对原标识并重新选择。
+            {tr("目标集群或绑定计划不可用，请核对原标识并重新选择。")}
           </div>
         )}
         {task.error}
         <footer>
           <button type="button" onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button
             className="primary"
             disabled={task.busy || (blocked && !pending)}
           >
-            保存流程
+            {tr("保存流程")}
           </button>
         </footer>
       </form>
@@ -418,16 +426,16 @@ export function Workflows(ctx: Context) {
       );
       if (Action === "START") next("");
       await reload();
-      ctx.notify("操作已提交");
+      ctx.notify(tr("操作已提交"));
     });
   const run = v?.Runs.find((r) => r.ID === id);
-  if (!v) return <Empty>{error || "正在读取工作流…"}</Empty>;
+  if (!v) return <Empty>{error || tr("正在读取工作流…")}</Empty>;
   return (
     <>
       {error && <p className="error">{error}</p>}
       {!run && task.error}
       <Panel
-        title={"流程定义 · " + v.Recipes.length}
+        title={tr("流程定义 · ") + v.Recipes.length}
         action={
           operator && (
             <button
@@ -436,7 +444,7 @@ export function Workflows(ctx: Context) {
               onClick={() => show(null)}
             >
               <Plus />
-              新建工作流
+              {tr("新建工作流")}
             </button>
           )
         }
@@ -446,12 +454,12 @@ export function Workflows(ctx: Context) {
             <table>
               <thead>
                 <tr>
-                  <th>名称</th>
-                  <th>目标</th>
-                  <th>触发方式</th>
-                  <th>步骤</th>
-                  <th>状态</th>
-                  <th>操作</th>
+                  <th>{tr("名称")}</th>
+                  <th>{tr("目标")}</th>
+                  <th>{tr("触发方式")}</th>
+                  <th>{tr("步骤")}</th>
+                  <th>{tr("状态")}</th>
+                  <th>{tr("操作")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -468,21 +476,21 @@ export function Workflows(ctx: Context) {
                       {triggers[r.Trigger]}
                       <small>
                         {r.Trigger === "INTERVAL"
-                          ? r.EverySec + " 秒"
+                          ? r.EverySec + tr(" 秒")
                           : metricName[r.Signal]}
                       </small>
                     </td>
                     <td>{r.Steps.map((v) => kinds[v.Kind]).join(" → ")}</td>
-                    <td>{r.Enabled ? "启用" : "暂停"}</td>
+                    <td>{r.Enabled ? tr("启用") : tr("暂停")}</td>
                     <td>
                       {operator && (
                         <div className="flex">
-                          <button onClick={() => show(r)}>编辑</button>
+                          <button onClick={() => show(r)}>{tr("编辑")}</button>
                           <button
                             disabled={!r.Enabled || !!r.Active || task.busy}
                             onClick={() => command("START", r)}
                           >
-                            立即运行
+                            {tr("立即运行")}
                           </button>
                         </div>
                       )}
@@ -493,15 +501,19 @@ export function Workflows(ctx: Context) {
             </table>
           </div>
         ) : (
-          <Empty>创建手动、定时或告警触发的处置流程</Empty>
+          <Empty>{tr("创建手动、定时或告警触发的处置流程")}</Empty>
         )}
       </Panel>
       <Panel
-        title="执行记录"
+        title={tr("执行记录")}
         action={
           <div className="flex">
-            {after && <button onClick={() => next("")}>最新记录</button>}
-            {v.Next && <button onClick={() => next(v.Next)}>下一页</button>}
+            {after && (
+              <button onClick={() => next("")}>{tr("最新记录")}</button>
+            )}
+            {v.Next && (
+              <button onClick={() => next(v.Next)}>{tr("下一页")}</button>
+            )}
           </div>
         }
       >
@@ -510,11 +522,11 @@ export function Workflows(ctx: Context) {
             <table>
               <thead>
                 <tr>
-                  <th>流程</th>
-                  <th>发起时间</th>
-                  <th>发起人</th>
-                  <th>执行进度</th>
-                  <th>状态</th>
+                  <th>{tr("流程")}</th>
+                  <th>{tr("发起时间")}</th>
+                  <th>{tr("发起人")}</th>
+                  <th>{tr("执行进度")}</th>
+                  <th>{tr("状态")}</th>
                   <th />
                 </tr>
               </thead>
@@ -532,13 +544,15 @@ export function Workflows(ctx: Context) {
                     </td>
                     <td>
                       {r.State === "READBACK" ? (
-                        <span className="chip ONGOING">等待读回</span>
+                        <span className="chip ONGOING">{tr("等待读回")}</span>
                       ) : (
                         <State value={r.State} />
                       )}
                     </td>
                     <td>
-                      <button onClick={() => select(r.ID)}>执行详情</button>
+                      <button onClick={() => select(r.ID)}>
+                        {tr("执行详情")}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -546,7 +560,7 @@ export function Workflows(ctx: Context) {
             </table>
           </div>
         ) : (
-          <Empty>尚无执行记录</Empty>
+          <Empty>{tr("尚无执行记录")}</Empty>
         )}
       </Panel>
       {edit !== undefined && (
@@ -566,12 +580,12 @@ export function Workflows(ctx: Context) {
           <div className="opsStack">
             <div className="between">
               {run.State === "READBACK" ? (
-                <span className="chip ONGOING">等待读回</span>
+                <span className="chip ONGOING">{tr("等待读回")}</span>
               ) : (
                 <State value={run.State} />
               )}
               <button onClick={() => saveJSON(run, "workflow-" + run.ID)}>
-                导出执行记录
+                {tr("导出执行记录")}
               </button>
             </div>
             <span>
@@ -579,11 +593,12 @@ export function Workflows(ctx: Context) {
               {run.Recipe.Steps.map((s) => kinds[s.Kind]).join(" → ")}
             </span>
             <small>
-              执行截止 {when(run.Deadline)}
+              {tr("执行截止 ")}
+              {when(run.Deadline)}
               {run.State === "AUTHORIZED" &&
-                " · 批准有效至 " + when(run.ApprovedUntil)}
+                tr(" · 批准有效至 ") + when(run.ApprovedUntil)}
             </small>
-            <h3>执行时间线</h3>
+            <h3>{tr("执行时间线")}</h3>
             <ol className="opsLine">
               {run.History.map((h, i) => (
                 <li key={i}>
@@ -597,7 +612,7 @@ export function Workflows(ctx: Context) {
             </ol>
             {run.Evidence?.length ? (
               <>
-                <h3>步骤证据</h3>
+                <h3>{tr("步骤证据")}</h3>
                 {run.Evidence.map((v) => (
                   <div key={v.RequestID}>
                     <div className="between">
@@ -616,44 +631,71 @@ export function Workflows(ctx: Context) {
                           })
                         }
                       >
-                        导出步骤证据
+                        {tr("导出步骤证据")}
                       </button>
                     </div>
                     <small>
-                      目标版本 {v.TargetVersion || "未知"} · 样本
-                      {labels[v.SampleStatus] || "未采集"}
+                      {tr("目标版本 ")}
+                      {v.TargetVersion || tr("未知")}
+                      {tr(" · 样本")}
+                      {labels[v.SampleStatus] || tr("未采集")}
                     </small>
-                    {v.Proof && <small>证据 {v.Proof}</small>}
+                    {v.Proof && (
+                      <small>
+                        {tr("证据 ")}
+                        {v.Proof}
+                      </small>
+                    )}
                     {v.Digest && (
                       <small>
-                        审批人 {v.Approver || "待审批"} · {v.Digest}
+                        {tr("审批人 ")}
+                        {v.Approver || tr("待审批")} · {v.Digest}
                       </small>
                     )}
                     {v.ReceiptID && (
                       <small>
-                        提交回执 {v.ReceiptID} · v{v.ReceiptVersion} ·{" "}
-                        {v.ReceiptState}
+                        {tr("提交回执 ")}
+                        {v.ReceiptID} · v{v.ReceiptVersion} · {v.ReceiptState}
                       </small>
                     )}
-                    {!!v.ApprovedAt && <small>批准 {when(v.ApprovedAt)}</small>}
+                    {!!v.ApprovedAt && (
+                      <small>
+                        {tr("批准 ")}
+                        {when(v.ApprovedAt)}
+                      </small>
+                    )}
                     {!!v.SubmittedAt && (
-                      <small>提交 {when(v.SubmittedAt)}</small>
+                      <small>
+                        {tr("提交 ")}
+                        {when(v.SubmittedAt)}
+                      </small>
                     )}
                     {!!v.ObservedAt && (
-                      <small>现场采集 {when(v.ObservedAt)}</small>
+                      <small>
+                        {tr("现场采集 ")}
+                        {when(v.ObservedAt)}
+                      </small>
                     )}
                     {!!v.ReadbackAt && (
-                      <small>读回核对 {when(v.ReadbackAt)}</small>
+                      <small>
+                        {tr("读回核对 ")}
+                        {when(v.ReadbackAt)}
+                      </small>
                     )}
-                    {v.Readback && <small>读回摘要 {v.Readback}</small>}
+                    {v.Readback && (
+                      <small>
+                        {tr("读回摘要 ")}
+                        {v.Readback}
+                      </small>
+                    )}
                   </div>
                 ))}
               </>
             ) : null}
             {run.Preview && (
               <p className="note">
-                只读评估 · {run.Preview.verdict} ·{" "}
-                {run.Preview.reasons?.join(" / ")}{" "}
+                {tr("只读评估 · ")}
+                {run.Preview.verdict} · {run.Preview.reasons?.join(" / ")}{" "}
                 {run.Preview.steps?.[0]?.limits
                   .map((l) => l.pool + " +" + l.incrementRps + " RPS")
                   .join(" / ")}
@@ -661,8 +703,11 @@ export function Workflows(ctx: Context) {
             )}
             {run.State === "APPROVAL" && (
               <p className="note">
-                待批准 {kinds[run.Recipe.Steps[run.Index].Kind]} · 目标版本{" "}
-                {run.TargetVersion} · 到期 {when(run.Due)}
+                {tr("待批准 ")}
+                {kinds[run.Recipe.Steps[run.Index].Kind]}
+                {tr(" · 目标版本")} {run.TargetVersion}
+                {tr(" · 到期 ")}
+                {when(run.Due)}
                 <br />
                 {run.Recipe.Plan}
                 <br />
@@ -676,7 +721,7 @@ export function Workflows(ctx: Context) {
                   disabled={task.busy}
                   onClick={() => command("CANCEL", run)}
                 >
-                  取消执行
+                  {tr("取消执行")}
                 </button>
               )}
               {ctx.o.User.Role === "approver" &&
@@ -687,7 +732,7 @@ export function Workflows(ctx: Context) {
                     disabled={task.busy || !!error || ctx.o.Now >= run.Due}
                     onClick={() => command("APPROVE", run)}
                   >
-                    批准当前步骤
+                    {tr("批准当前步骤")}
                   </button>
                 )}
             </footer>

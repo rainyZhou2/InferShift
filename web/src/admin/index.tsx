@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useState } from "react";
 import { Context, fmt, request, saveJSON, uuid, when } from "../api";
 import { Panel, Sheet, Empty, useAction } from "../ui";
@@ -43,7 +44,7 @@ type AccessView = {
   Certificate: string;
   Next: string;
 };
-const roles: Record<string, string> = {
+const roles: Record<string, string> = localizedLabels({
   operator: "项目管理员",
   sre: "可靠性工程师",
   approver: "审批员",
@@ -51,8 +52,12 @@ const roles: Record<string, string> = {
   auditor: "审计员",
   observer: "采集服务",
   automation: "自动化服务",
-};
-const limits = { GPUs: "GPU 张数", RPS: "授权 RPS", InFlight: "授权并发" };
+});
+const limits = localizedLabels({
+  GPUs: "GPU 张数",
+  RPS: "授权 RPS",
+  InFlight: "授权并发",
+});
 const dimensions = Object.keys(limits) as (keyof Quota)[];
 const pattern = "[a-z0-9][a-z0-9\\-]{0,62}";
 function Edit({
@@ -69,7 +74,7 @@ function Edit({
   const [members, change] = useState(p.Members ?? []);
   const { busy, run, error } = useAction();
   return (
-    <Sheet wide title="编辑项目" close={close}>
+    <Sheet wide title={tr("编辑项目")} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -98,7 +103,7 @@ function Edit({
       >
         <div className="formGrid">
           <label>
-            组织名称
+            {tr("组织名称")}
             <input
               name="org"
               readOnly={!!cap}
@@ -108,7 +113,7 @@ function Edit({
             />
           </label>
           <label>
-            项目名称
+            {tr("项目名称")}
             <input
               name="project"
               readOnly={!!cap}
@@ -135,12 +140,12 @@ function Edit({
         </div>
         <small>
           {cap
-            ? "组织已分配额度。项目上限必须为正且不能超出分配。"
-            : "配额为 0 表示不设项目上限。"}
-          已占用的授权须先回收。
+            ? tr("组织已分配额度。项目上限必须为正且不能超出分配。")
+            : tr("配额为 0 表示不设项目上限。")}
+          {tr("已占用的授权须先回收。")}
         </small>
         <div className="between">
-          <h3>项目成员</h3>
+          <h3>{tr("项目成员")}</h3>
           <button
             type="button"
             onClick={() =>
@@ -155,13 +160,13 @@ function Edit({
               ])
             }
           >
-            添加成员
+            {tr("添加成员")}
           </button>
         </div>
         {members.map((m, i) => (
           <div className="memberRow" key={i}>
             <label>
-              身份标识
+              {tr("身份标识")}
               <input
                 name={"member" + i}
                 required
@@ -170,7 +175,7 @@ function Edit({
               />
             </label>
             <label>
-              角色
+              {tr("角色")}
               <select name={"role" + i} defaultValue={m.Role}>
                 {Object.entries(roles).map(([key, label]) => (
                   <option key={key} value={key}>
@@ -193,7 +198,7 @@ function Edit({
                 type="checkbox"
                 defaultChecked={m.Disabled}
               />
-              停用
+              {tr("停用")}
             </label>
           </div>
         ))}
@@ -204,15 +209,15 @@ function Edit({
             disabled={!!cap}
             defaultChecked={p.Enforced}
           />
-          仅允许名单内成员访问，包含采集和自动化服务
+          {tr("仅允许名单内成员访问，包含采集和自动化服务")}
         </label>
         {error}
         <footer>
           <button type="button" onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button className="primary" disabled={busy}>
-            保存项目
+            {tr("保存项目")}
           </button>
         </footer>
       </form>
@@ -244,7 +249,7 @@ function Issue({
   const { busy, error, run } = useAction();
   return (
     <Sheet
-      title="签发凭据"
+      title={tr("签发凭据")}
       close={() => {
         if (key) sessionStorage.removeItem(recovery);
         close();
@@ -252,9 +257,11 @@ function Issue({
     >
       {key ? (
         <>
-          <p className="note">请立即复制并妥善保管。关闭后无法再次查看。</p>
+          <p className="note">
+            {tr("请立即复制并妥善保管。关闭后无法再次查看。")}
+          </p>
           <input
-            aria-label="一次性凭据"
+            aria-label={tr("一次性凭据")}
             readOnly
             value={key}
             onFocus={(e) => e.target.select()}
@@ -307,12 +314,12 @@ function Issue({
             disabled={busy || !!pending}
           >
             <label>
-              服务身份
+              {tr("服务身份")}
               <input name="subject" required pattern={pattern} />
             </label>
             <div className="formGrid">
               <label>
-                服务角色
+                {tr("服务角色")}
                 <select name="role">
                   {["automation", "auditor", "observer"].map((k) => (
                     <option key={k} value={k}>
@@ -322,7 +329,7 @@ function Issue({
                 </select>
               </label>
               <label>
-                有效天数
+                {tr("有效天数")}
                 <input
                   type="number"
                   name="days"
@@ -334,7 +341,7 @@ function Issue({
               </label>
             </div>
             <label>
-              客户端证书摘要
+              {tr("客户端证书摘要")}
               <input
                 name="cert"
                 defaultValue={cert}
@@ -344,13 +351,15 @@ function Issue({
               />
             </label>
             <small>
-              使用服务端已信任的客户端证书 DER 的 SHA-256 摘要。只存储密钥摘要。
+              {tr(
+                "使用服务端已信任的客户端证书 DER 的 SHA-256 摘要。只存储密钥摘要。",
+              )}
             </small>
           </fieldset>
           {error}
           <footer>
             <button className="primary" disabled={busy}>
-              确认签发
+              {tr("确认签发")}
             </button>
           </footer>
         </form>
@@ -377,7 +386,7 @@ export function Access(ctx: Context) {
   );
   const action = useAction(),
     write = ctx.o.User.Role === "operator";
-  if (!v) return <Empty>{error || "正在读取项目…"}</Empty>;
+  if (!v) return <Empty>{error || tr("正在读取项目…")}</Empty>;
   const p = v.Profile;
   return (
     <>
@@ -385,7 +394,9 @@ export function Access(ctx: Context) {
       <Panel
         title={p.Project}
         action={
-          write && <button onClick={() => edit("profile")}>编辑项目</button>
+          write && (
+            <button onClick={() => edit("profile")}>{tr("编辑项目")}</button>
+          )
         }
       >
         <div className="projectBody">
@@ -395,9 +406,12 @@ export function Access(ctx: Context) {
             <ArrowRight size={14} />
             {ctx.o.User.Scope}
             <span className="chip">
-              {p.Enforced ? "成员名单生效" : "接受受信任令牌"}
+              {p.Enforced ? tr("成员名单生效") : tr("接受受信任令牌")}
             </span>
-            <small>修订 {p.Version}</small>
+            <small>
+              {tr("修订 ")}
+              {p.Version}
+            </small>
           </div>
           <div className="quotaGrid">
             {dimensions.map((k) => {
@@ -407,10 +421,13 @@ export function Access(ctx: Context) {
                 <div className="quotaStat" key={k}>
                   <small>{limits[k]}</small>
                   <strong>
-                    {fmt(usage)} <small>/ {q ? fmt(q) : "未设上限"}</small>
+                    {fmt(usage)} <small>/ {q ? fmt(q) : tr("未设上限")}</small>
                   </strong>
                   {v.OrganizationCap && (
-                    <small>组织上限 {fmt(v.OrganizationCap[k])}</small>
+                    <small>
+                      {tr("组织上限 ")}
+                      {fmt(v.OrganizationCap[k])}
+                    </small>
                   )}
                   {!!q && <progress value={usage} max={q} />}
                 </div>
@@ -420,17 +437,17 @@ export function Access(ctx: Context) {
         </div>
       </Panel>
       <Panel
-        title={"成员与角色 · " + (p.Members?.length ?? 0)}
+        title={tr("成员与角色 · ") + (p.Members?.length ?? 0)}
         action={<UsersRound size={18} />}
       >
         <div className="scroll">
           <table>
             <thead>
               <tr>
-                <th>身份</th>
-                <th>角色</th>
-                <th>外部账号</th>
-                <th>状态</th>
+                <th>{tr("身份")}</th>
+                <th>{tr("角色")}</th>
+                <th>{tr("外部账号")}</th>
+                <th>{tr("状态")}</th>
               </tr>
             </thead>
             <tbody>
@@ -438,9 +455,9 @@ export function Access(ctx: Context) {
                 <tr key={m.Subject}>
                   <td>{m.Subject}</td>
                   <td>{roles[m.Role]}</td>
-                  <td>{m.External || "未绑定"}</td>
+                  <td>{m.External || tr("未绑定")}</td>
                   <td className={m.Disabled ? "warning" : "up"}>
-                    {m.Disabled ? "已停用" : "启用"}
+                    {m.Disabled ? tr("已停用") : tr("启用")}
                   </td>
                 </tr>
               ))}
@@ -449,7 +466,7 @@ export function Access(ctx: Context) {
         </div>
       </Panel>
       <Panel
-        title="API 凭据"
+        title={tr("API 凭据")}
         action={
           write && (
             <button
@@ -458,16 +475,16 @@ export function Access(ctx: Context) {
               onClick={() => edit("issue")}
             >
               <KeyRound />
-              签发凭据
+              {tr("签发凭据")}
             </button>
           )
         }
       >
         {lookup && (
           <div className="note">
-            此前签发的密钥已无法再次查看，请核对凭据 {lookup}{" "}
-            并吊销仍有效的条目。
-            <button onClick={reload}>重新核对</button>
+            {tr("此前签发的密钥已无法再次查看，请核对凭据 ")}
+            {lookup} {tr("并吊销仍有效的条目。")}
+            <button onClick={reload}>{tr("重新核对")}</button>
             {!error &&
               !v.Credentials.some(
                 (c) => !c.Revoked && c.Expires > ctx.o.Now,
@@ -478,23 +495,23 @@ export function Access(ctx: Context) {
                     check("");
                   }}
                 >
-                  已核对，返回凭据列表
+                  {tr("已核对，返回凭据列表")}
                 </button>
               )}
           </div>
         )}
         {!v.Credentials.length ? (
-          <Empty>暂无服务凭据</Empty>
+          <Empty>{tr("暂无服务凭据")}</Empty>
         ) : (
           <div className="scroll">
             <table>
               <thead>
                 <tr>
-                  <th>身份</th>
-                  <th>角色</th>
-                  <th>证书指纹</th>
-                  <th>过期时间</th>
-                  <th>状态</th>
+                  <th>{tr("身份")}</th>
+                  <th>{tr("角色")}</th>
+                  <th>{tr("证书指纹")}</th>
+                  <th>{tr("过期时间")}</th>
+                  <th>{tr("状态")}</th>
                   <th />
                 </tr>
               </thead>
@@ -510,14 +527,14 @@ export function Access(ctx: Context) {
                     <td>{when(c.Expires)}</td>
                     <td>
                       {c.Revoked
-                        ? "已吊销"
+                        ? tr("已吊销")
                         : c.Expires <= ctx.o.Now
-                          ? "已过期"
-                          : "有效"}
+                          ? tr("已过期")
+                          : tr("有效")}
                     </td>
                     <td>
                       {write && !c.Revoked && (
-                        <button onClick={() => select(c)}>吊销</button>
+                        <button onClick={() => select(c)}>{tr("吊销")}</button>
                       )}
                     </td>
                   </tr>
@@ -548,10 +565,12 @@ export function Access(ctx: Context) {
         />
       )}
       {selected && (
-        <Sheet title="吊销凭据" close={() => select(undefined)}>
+        <Sheet title={tr("吊销凭据")} close={() => select(undefined)}>
           <p>
-            吊销 {selected.Subject} 的凭据 {selected.ID}{" "}
-            后，使用此密钥的新请求将被拒绝。
+            {tr("吊销 ")}
+            {selected.Subject}
+            {tr(" 的凭据 ")}
+            {selected.ID} {tr("后，使用此密钥的新请求将被拒绝。")}
           </p>
           {action.error}
           <footer>
@@ -569,7 +588,7 @@ export function Access(ctx: Context) {
                 })
               }
             >
-              确认吊销
+              {tr("确认吊销")}
             </button>
           </footer>
         </Sheet>
@@ -588,8 +607,8 @@ function Pager({
 }) {
   return after || next ? (
     <footer className="projectBar">
-      {after && <button onClick={() => to("")}>首页</button>}
-      {next && <button onClick={() => to(next)}>下一页</button>}
+      {after && <button onClick={() => to("")}>{tr("首页")}</button>}
+      {next && <button onClick={() => to(next)}>{tr("下一页")}</button>}
     </footer>
   ) : null;
 }
@@ -613,13 +632,13 @@ export function Audit() {
   );
   return (
     <Panel
-      title="操作记录"
+      title={tr("操作记录")}
       action={
         <button
           disabled={!data}
           onClick={() => saveJSON(data?.Rows, "activity")}
         >
-          导出本页
+          {tr("导出本页")}
         </button>
       }
     >
@@ -636,26 +655,26 @@ export function Audit() {
         <Activity size={18} />
         <input
           name="q"
-          placeholder="操作人、请求 ID、路径或状态码"
-          aria-label="检索条件"
+          placeholder={tr("操作人、请求 ID、路径或状态码")}
+          aria-label={tr("检索条件")}
           maxLength={128}
         />
-        <button>检索</button>
+        <button>{tr("检索")}</button>
       </form>
       {error && <p className="error">{error}</p>}
       {!data?.Rows.length ? (
-        <Empty>{data ? "本页没有匹配的记录" : "正在检索…"}</Empty>
+        <Empty>{data ? tr("本页没有匹配的记录") : tr("正在检索…")}</Empty>
       ) : (
         <div className="scroll">
           <table>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>操作人</th>
-                <th>路径</th>
-                <th>状态码</th>
-                <th>耗时</th>
-                <th>追踪 ID</th>
+                <th>{tr("时间")}</th>
+                <th>{tr("操作人")}</th>
+                <th>{tr("路径")}</th>
+                <th>{tr("状态码")}</th>
+                <th>{tr("耗时")}</th>
+                <th>{tr("追踪 ID")}</th>
               </tr>
             </thead>
             <tbody>
@@ -673,7 +692,7 @@ export function Audit() {
                         "chip " + (r.Status >= 400 ? "FAILED" : "ACTIVE")
                       }
                     >
-                      {r.Status || "待核实"}
+                      {r.Status || tr("待核实")}
                     </span>
                   </td>
                   <td>{r.DurationMS} ms</td>
@@ -739,9 +758,9 @@ export function Channels({ o, notify }: Context) {
     [channel, filter] = useState(""),
     [after, next] = useState("");
   const phases: Record<string, string> = {
-    PENDING: "待投递",
-    RETRYING: "重试中",
-    BLOCKED: "阻塞",
+    PENDING: tr("待投递"),
+    RETRYING: tr("重试中"),
+    BLOCKED: tr("阻塞"),
   };
   const query = new URLSearchParams();
   if (state) query.set("state", state);
@@ -754,10 +773,10 @@ export function Channels({ o, notify }: Context) {
   } = useResource<ChannelsView>("channels?" + query.toString(), 15000);
   const task = useAction();
   const names: Record<string, string> = {
-    feishu: "飞书",
-    wecom: "企业微信",
-    dingtalk: "钉钉",
-    email: "邮件",
+    feishu: tr("飞书"),
+    wecom: tr("企业微信"),
+    dingtalk: tr("钉钉"),
+    email: tr("邮件"),
   };
   function send(Action: string, ID: string, Version = 0) {
     task.run(async () => {
@@ -767,22 +786,26 @@ export function Channels({ o, notify }: Context) {
         Version,
       );
       await reload();
-      notify("投递配置已更新");
+      notify(tr("投递配置已更新"));
     });
   }
-  if (!v) return <Empty>{error || "正在读取通道…"}</Empty>;
+  if (!v) return <Empty>{error || tr("正在读取通道…")}</Empty>;
   return (
     <>
       {task.error}
       {error && <p className="error">{error}</p>}
       <Panel
-        title="通知通道"
+        title={tr("通知通道")}
         action={
-          <span className="chip">{v.Relay ? "中继已启用" : "中继未配置"}</span>
+          <span className="chip">
+            {v.Relay ? tr("中继已启用") : tr("中继未配置")}
+          </span>
         }
       >
         <p className="note">
-          通过部署密钥挂载飞书、企业微信、钉钉及邮件通道，控制台不接收目标地址和密钥。暂停仅阻止新事件入队。
+          {tr(
+            "通过部署密钥挂载飞书、企业微信、钉钉及邮件通道，控制台不接收目标地址和密钥。暂停仅阻止新事件入队。",
+          )}
         </p>
         <div className="checklist">
           {v.Channels.map((c) => (
@@ -792,8 +815,8 @@ export function Channels({ o, notify }: Context) {
                   {names[c.Kind]} · {c.ID}
                 </b>
                 <small>
-                  {c.Level ? "仅严重告警" : "全部告警"} ·{" "}
-                  {c.Paused ? "已暂停" : "已启用"}
+                  {c.Level ? tr("仅严重告警") : tr("全部告警")} ·{" "}
+                  {c.Paused ? tr("已暂停") : tr("已启用")}
                 </small>
               </div>
               {o.User.Role === "operator" && (
@@ -803,7 +826,7 @@ export function Channels({ o, notify }: Context) {
                     send(c.Paused ? "RESUME" : "PAUSE", c.ID, c.Version)
                   }
                 >
-                  {c.Paused ? "恢复" : "暂停"}
+                  {c.Paused ? tr("恢复") : tr("暂停")}
                 </button>
               )}
             </div>
@@ -812,24 +835,24 @@ export function Channels({ o, notify }: Context) {
         {!v.Channels.length && (
           <Empty>
             {o.Environment === "lab"
-              ? "本地演练不会发送外部消息"
-              : "当前作用域未配置通知通道"}
+              ? tr("本地演练不会发送外部消息")
+              : tr("当前作用域未配置通知通道")}
           </Empty>
         )}
       </Panel>
       <Panel
-        title="投递队列"
+        title={tr("投递队列")}
         action={
           <div className="flex wrap">
             <select
-              aria-label="通知通道筛选"
+              aria-label={tr("通知通道筛选")}
               value={channel}
               onChange={(e) => {
                 filter(e.target.value);
                 next("");
               }}
             >
-              <option value="">所有通道</option>
+              <option value="">{tr("所有通道")}</option>
               {Array.from(
                 new Set([
                   ...v.Destinations,
@@ -839,19 +862,19 @@ export function Channels({ o, notify }: Context) {
                 ]),
               ).map((k) => (
                 <option key={k} value={k}>
-                  {k === "~" ? "中继" : k}
+                  {k === "~" ? tr("中继") : k}
                 </option>
               ))}
             </select>
             <select
-              aria-label="投递状态"
+              aria-label={tr("投递状态")}
               value={state}
               onChange={(e) => {
                 status(e.target.value);
                 next("");
               }}
             >
-              <option value="">所有状态</option>
+              <option value="">{tr("所有状态")}</option>
               {Object.entries(phases).map(([k, n]) => (
                 <option key={k} value={k}>
                   {n}
@@ -862,26 +885,39 @@ export function Channels({ o, notify }: Context) {
         }
       >
         <p className="note">
-          待投递 {v.Totals.Pending} · 重试中 {v.Totals.Retrying} · 阻塞{" "}
-          {v.Totals.Blocked} · 排在同一告警之后 {v.Totals.Behind}
-          {v.Totals.Oldest > 0 ? " · 最早事件 " + when(v.Totals.Oldest) : ""}
+          {tr("待投递 ")}
+          {v.Totals.Pending}
+          {tr(" · 重试中 ")}
+          {v.Totals.Retrying}
+          {tr(" · 阻塞")} {v.Totals.Blocked}
+          {tr(" · 排在同一告警之后 ")}
+          {v.Totals.Behind}
+          {v.Totals.Oldest > 0
+            ? tr(" · 最早事件 ") + when(v.Totals.Oldest)
+            : ""}
         </p>
         {!v.Queue.length ? (
-          <Empty>没有匹配的通知</Empty>
+          <Empty>{tr("没有匹配的通知")}</Empty>
         ) : (
           <div className="checklist">
             {v.Queue.map(
               ({ Event: e, At, State, Attempts, Behind, Due, FailedAt }) => (
                 <div key={e.ID} className="between">
                   <div>
-                    {e.Channel || "中继"} · {e.Cluster} · {e.Alarm.Kind} ·{" "}
-                    {e.Phase === "opened" ? "告警" : "恢复"} · {phases[State]}
+                    {e.Channel || tr("中继")} · {e.Cluster} · {e.Alarm.Kind} ·{" "}
+                    {e.Phase === "opened" ? tr("告警") : tr("恢复")} ·{" "}
+                    {phases[State]}
                     <small>
-                      {when(At)} · 已尝试 {Attempts} 次 · 后续 {Behind} 条
+                      {when(At)}
+                      {tr(" · 已尝试 ")}
+                      {Attempts}
+                      {tr(" 次 · 后续 ")}
+                      {Behind}
+                      {tr(" 条")}
                       {State === "RETRYING"
-                        ? " · 下次投递 " + when(Due)
+                        ? tr(" · 下次投递 ") + when(Due)
                         : FailedAt
-                          ? " · 重试耗尽 " + when(FailedAt)
+                          ? tr(" · 重试耗尽 ") + when(FailedAt)
                           : ""}
                     </small>
                     <small>{e.ID}</small>
@@ -891,7 +927,7 @@ export function Channels({ o, notify }: Context) {
                       disabled={task.busy}
                       onClick={() => send("RETRY", e.ID)}
                     >
-                      重新入队
+                      {tr("重新入队")}
                     </button>
                   )}
                 </div>

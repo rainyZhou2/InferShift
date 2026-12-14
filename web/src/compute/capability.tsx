@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState } from "react";
 import {
   type Artifact,
@@ -18,13 +19,13 @@ export function ArtifactFields() {
             checked={bind}
             onChange={(e) => setBind(e.target.checked)}
           />{" "}
-          绑定运行时和模型文件
+          {tr("绑定运行时和模型文件")}
         </span>
       </label>
       {bind && (
         <>
           <label>
-            运行时版本
+            {tr("运行时版本")}
             <input
               name="RuntimeVersion"
               pattern="[a-zA-Z0-9][a-zA-Z0-9_.+\-]{0,63}"
@@ -33,7 +34,7 @@ export function ArtifactFields() {
             />
           </label>
           <label>
-            权重摘要
+            {tr("权重摘要")}
             <input
               name="WeightsDigest"
               pattern="sha256:[0-9a-f]{64}"
@@ -42,7 +43,7 @@ export function ArtifactFields() {
             />
           </label>
           <label>
-            分词器摘要
+            {tr("分词器摘要")}
             <input
               name="TokenizerDigest"
               pattern="sha256:[0-9a-f]{64}"
@@ -51,8 +52,9 @@ export function ArtifactFields() {
             />
           </label>
           <small>
-            配置以后，站点清单和运行中每个 Pod
-            的读回都必须匹配。多节点部署必须填写这三项。
+            {tr(
+              "配置以后，站点清单和运行中每个 Pod 的读回都必须匹配。多节点部署必须填写这三项。",
+            )}
           </small>
         </>
       )}
@@ -95,13 +97,14 @@ export function Fragmentation({
   if (!hardware) return null;
   const free = hardware.FreeBins ?? [];
   if (hardware.PlacementBlocked || !free.length)
-    return <small>当前型号缺少可用放置证据。</small>;
+    return <small>{tr("当前型号缺少可用放置证据。")}</small>;
   const largest = Math.max(...free);
   return (
     <small>
-      单节点最大连续可放置 {largest} {hardware.MIG ? "个分片" : "张整卡"} · 还有{" "}
-      {free.filter((n) => n > 0).length}{" "}
-      台节点有空位。按当前预留估算，实际放置以集群读回为准。
+      {tr("单节点最大连续可放置 ")}
+      {largest} {hardware.MIG ? tr("个分片") : tr("张整卡")}
+      {tr(" · 还有")} {free.filter((n) => n > 0).length}{" "}
+      {tr("台节点有空位。按当前预留估算，实际放置以集群读回为准。")}
     </small>
   );
 }

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState } from "react";
 import { PagedList } from "../PagedList";
 
@@ -19,7 +20,7 @@ export function DomainSelect({
     multiple ? initial : [initial ?? rows[0]],
   );
   const values = current ? [current] : selected;
-  const label = choose ? "依赖节点" : "故障域";
+  const label = choose ? tr("依赖节点") : tr("故障域");
   return (
     <div className="domainSelect">
       <PagedList
@@ -30,10 +31,10 @@ export function DomainSelect({
       >
         {(page) => (
           <label>
-            {!choose && (multiple ? "故障域（支持多选）" : label)}
+            {!choose && (multiple ? tr("故障域（支持多选）") : label)}
             <select
               name={name}
-              aria-label={choose ? "选择资源" : undefined}
+              aria-label={choose ? tr("选择资源") : undefined}
               multiple={multiple}
               required
               value={multiple ? values : values[0]}
@@ -52,7 +53,8 @@ export function DomainSelect({
                 .filter((id) => !page.includes(id))
                 .map((id) => (
                   <option value={id} key={id}>
-                    已选 · {id}
+                    {tr("已选 · ")}
+                    {id}
                   </option>
                 ))}
               {page.map((id) => (

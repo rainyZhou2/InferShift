@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { useState } from "react";
 import { ApiError, request } from "../api";
 
@@ -20,7 +21,7 @@ export function useSubmission(path: string, dismissed?: () => void) {
         intent.version,
       );
       if (response.data.ID !== intent.id)
-        throw new Error("提交回执与目标不一致");
+        throw new Error(tr("提交回执与目标不一致"));
       setPending(undefined);
       return intent;
     } catch (error) {
@@ -35,7 +36,7 @@ export function useSubmission(path: string, dismissed?: () => void) {
         dismissed?.();
         throw error;
       }
-      throw new Error("结果待核实，请按原内容重试。对象标识 " + intent.id);
+      throw new Error(tr("结果待核实，请按原内容重试。对象标识 ") + intent.id);
     }
   }
   return { pending, submit };

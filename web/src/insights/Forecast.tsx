@@ -1,3 +1,4 @@
+import { tr, displayName } from "../i18n";
 import { useState } from "react";
 import { Context, fmt, when } from "../api";
 import { Empty, Panel } from "../ui";
@@ -52,22 +53,22 @@ export function Forecast({ o }: Context) {
       <div className="insRow">
         <div className="flex wrap">
           <Range
-            label="预测跨度"
+            label={tr("预测跨度")}
             value={horizon}
             select={choose}
             options={[
-              [60, "未来 1 分钟"],
-              [300, "未来 5 分钟"],
-              [900, "未来 15 分钟"],
-              [3600, "未来 1 小时"],
+              [60, tr("未来 1 分钟")],
+              [300, tr("未来 5 分钟")],
+              [900, tr("未来 15 分钟")],
+              [3600, tr("未来 1 小时")],
             ]}
           />
-          <small>只提供容量建议</small>
+          <small>{tr("只提供容量建议")}</small>
         </div>
         {rows && (
           <DownloadJSON
             data={rows}
-            title="导出预测"
+            title={tr("导出预测")}
             name={"forecast-" + horizon}
           />
         )}
@@ -78,45 +79,48 @@ export function Forecast({ o }: Context) {
           <Summary
             items={[
               [
-                "预测覆盖",
+                tr("预测覆盖"),
                 valid.length + " / " + rows.length,
-                "启用且有连续观测的集群",
+                tr("启用且有连续观测的集群"),
               ],
               [
-                "预测流量",
+                tr("预测流量"),
                 valid.length ? fmt(rps) : "—",
-                "可预测集群合计 · RPS",
+                tr("可预测集群合计 · RPS"),
               ],
               [
-                "预计触及阈值",
+                tr("预计触及阈值"),
                 valid.length ? risk.length : "—",
-                "GPU 或 KV 先达到配置上限",
+                tr("GPU 或 KV 先达到配置上限"),
               ],
               [
-                "建议新增 GPU",
+                tr("建议新增 GPU"),
                 valid.length
                   ? fmt(valid.reduce((n, row) => n + row.Estimate!.AddGPUs, 0))
                   : "—",
-                "同规格、均匀分摊负载",
+                tr("同规格、均匀分摊负载"),
               ],
             ]}
           />
-          <Panel title="扩容建议" action={<small>点击集群名称查看误差</small>}>
+          <Panel
+            title={tr("扩容建议")}
+            action={<small>{tr("点击集群名称查看误差")}</small>}
+          >
             {rows.length ? (
               <Rows
                 headers={[
-                  "集群",
-                  "预测 RPS",
-                  "GPU 需求",
-                  "KV 需求",
-                  "预计触及阈值",
-                  "新增 GPU",
-                  "建议",
+                  tr("集群"),
+                  tr("预测 RPS"),
+                  tr("GPU 需求"),
+                  tr("KV 需求"),
+                  tr("预计触及阈值"),
+                  tr("新增 GPU"),
+                  tr("建议"),
                 ]}
               >
                 {rows.map((p) => {
                   const e = p.Estimate;
-                  const name = cluster(p.Cluster)?.Name ?? p.Cluster;
+                  const name = displayName(o, cluster(p.Cluster)) ?? p.Cluster;
                   return (
                     <tr
                       key={p.Cluster}
@@ -144,11 +148,11 @@ export function Forecast({ o }: Context) {
                               <span className="warning">
                                 {e.Bottleneck} ·{" "}
                                 {e.ExhaustSec === 0
-                                  ? "已达上限"
-                                  : fmt(e.ExhaustSec) + " 秒"}
+                                  ? tr("已达上限")
+                                  : fmt(e.ExhaustSec) + tr(" 秒")}
                               </span>
                             ) : (
-                              "预测期内未达到"
+                              tr("预测期内未达到")
                             )}
                           </td>
                           <td>{e.AddGPUs ? "+" + fmt(e.AddGPUs) : "—"}</td>
@@ -156,12 +160,13 @@ export function Forecast({ o }: Context) {
                         </>
                       ) : (
                         <td colSpan={6}>
-                          无法预测 · {names[p.Reason] ?? p.Reason}
+                          {tr("无法预测 · ")}
+                          {names[p.Reason] ?? p.Reason}
                           {p.Reason === "trend-diverged" && (
                             <small>
                               {" "}
-                              · GPU / KV 留出误差 {p.ErrorUtil} / {p.ErrorKV}{" "}
-                              个百分点
+                              {tr("· GPU / KV 留出误差 ")}
+                              {p.ErrorUtil} / {p.ErrorKV} {tr("个百分点")}
                             </small>
                           )}
                         </td>
@@ -171,40 +176,42 @@ export function Forecast({ o }: Context) {
                 })}
               </Rows>
             ) : (
-              <Empty>尚无可观察集群</Empty>
+              <Empty>{tr("尚无可观察集群")}</Empty>
             )}
             <div className="insPad">
               <p className="note">
-                采用最近 60
-                个样本中的连续健康区间。预测跨度较长时，改用最近一小时的分钟均值。至少需要
-                12 个样本，预测跨度不超过观测时长的两倍。需求超过 100%
-                表示当前容量无法覆盖。扩容数量综合考虑 GPU、KV
-                的预测值和留出误差，需另行验证模型并行度与集群配额。
+                {tr(
+                  "采用最近 60 个样本中的连续健康区间。预测跨度较长时，改用最近一小时的分钟均值。至少需要 12 个样本，预测跨度不超过观测时长的两倍。需求超过 100% 表示当前容量无法覆盖。扩容数量综合考虑 GPU、KV 的预测值和留出误差，需另行验证模型并行度与集群配额。",
+                )}
               </p>
             </div>
           </Panel>
           {chosen && chosen.Estimate && (
             <Panel
-              title="留出误差"
+              title={tr("留出误差")}
               action={
                 <small>
-                  {cluster(chosen.Cluster)?.Name} · {chosen.Holdout} 个留出样本
+                  {displayName(o, cluster(chosen.Cluster))} · {chosen.Holdout}
+                  {tr(" 个留出样本")}
                 </small>
               }
             >
               <div className="insPad">
                 <p>
-                  从 {when(chosen.From)} 到 {when(chosen.To)}，用前{" "}
-                  {chosen.Samples - chosen.Holdout}{" "}
-                  个样本拟合时间趋势。以下为后续样本的最大绝对误差。
+                  {tr("从 ")}
+                  {when(chosen.From)}
+                  {tr(" 到 ")}
+                  {when(chosen.To)}
+                  {tr("，用前")} {chosen.Samples - chosen.Holdout}{" "}
+                  {tr("个样本拟合时间趋势。以下为后续样本的最大绝对误差。")}
                 </p>
                 <div className="facts">
                   {[
-                    ["流量", fmt(chosen.Estimate.ErrorRPS) + " RPS"],
-                    ["GPU", chosen.Estimate.ErrorUtil + " 个百分点"],
-                    ["KV", chosen.Estimate.ErrorKV + " 个百分点"],
+                    [tr("流量"), fmt(chosen.Estimate.ErrorRPS) + " RPS"],
+                    ["GPU", chosen.Estimate.ErrorUtil + tr(" 个百分点")],
+                    ["KV", chosen.Estimate.ErrorKV + tr(" 个百分点")],
                     [
-                      "阈值",
+                      tr("阈值"),
                       "GPU " +
                         cluster(chosen.Cluster)?.Rules.Util +
                         "% · KV " +
@@ -218,7 +225,7 @@ export function Forecast({ o }: Context) {
                     </div>
                   ))}
                 </div>
-                <small>样本摘要</small>
+                <small>{tr("样本摘要")}</small>
                 <code>{chosen.DataHash}</code>
               </div>
             </Panel>

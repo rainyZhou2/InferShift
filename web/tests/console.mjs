@@ -1,3 +1,4 @@
+import { language } from "./language.mjs";
 import { centers } from "./centers.mjs";
 import { atomicPlans } from "./atomic.mjs";
 import { compute } from "./compute.mjs";
@@ -40,6 +41,7 @@ try {
     args: ["--no-proxy-server"],
   });
   const page = await browser.newPage({
+    locale: "zh-CN",
     viewport: { width: 1440, height: 960 },
   });
   page.setDefaultTimeout(13000);
@@ -71,6 +73,7 @@ try {
     await see("全球资源拓扑");
     assert.equal(await page.locator(".pin").count(), 8);
     await capture("overview");
+    await language(browser, host);
     await atomicPlans(browser, host);
     await platform(page, host, capture);
     await visit("overview");

@@ -96,7 +96,7 @@ async function retryLostResponse(page, path, button) {
 }
 
 async function failedRefresh(page, host) {
-  const stream = await page.context().browser().newPage();
+  const stream = await page.context().browser().newPage({ locale: "zh-CN" });
   stream.setDefaultTimeout(12000);
   let reads = 0;
   const cursors = [];
@@ -147,7 +147,7 @@ async function failedRefresh(page, host) {
 }
 
 async function missingBinding(page, host) {
-  const isolated = await page.context().browser().newPage();
+  const isolated = await page.context().browser().newPage({ locale: "zh-CN" });
   isolated.setDefaultTimeout(5000);
   try {
     await isolated.route(host + "/v1/workflows?*", async (route) => {
@@ -177,7 +177,7 @@ async function missingBinding(page, host) {
 }
 
 async function approvalRoles(page, host) {
-  const approval = await page.context().browser().newPage();
+  const approval = await page.context().browser().newPage({ locale: "zh-CN" });
   approval.setDefaultTimeout(7000);
   const recipe = {
     Name: "隔离复核",

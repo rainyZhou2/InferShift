@@ -1,3 +1,4 @@
+import { tr, displayName, localizedLabels } from "./i18n";
 import { useState } from "react";
 import {
   Server,
@@ -26,6 +27,13 @@ import { Panel, Empty, More, Spark, useAction } from "./ui";
 import { Clusters, acknowledge } from "./Clusters";
 import { World } from "./Map";
 
+const thresholdAlerts: Record<string, string> = localizedLabels({
+  TTFT: "首 Token 延迟过高",
+  TPOT: "逐 Token 延迟过高",
+  GPU: "GPU 利用率过高",
+  KV: "KV 缓存占用过高",
+});
+
 export function Alerts(ctx: Context & { compact?: boolean }) {
   const { o, compact } = ctx,
     [tab, set] = useState(0),
@@ -40,18 +48,18 @@ export function Alerts(ctx: Context & { compact?: boolean }) {
   return (
     <Panel
       className={compact ? "latest" : "alerts"}
-      title={compact ? "实时告警" : "告警与通知"}
+      title={compact ? tr("实时告警") : tr("告警与通知")}
       action={
         compact ? (
           <More onClick={() => ctx.go("alerts")} />
         ) : (
-          <small>最近 80 条 / 集群</small>
+          <small>{tr("最近 80 条 / 集群")}</small>
         )
       }
     >
       {!compact && (
         <div className="tabs">
-          {["待确认", "已确认", "已恢复"].map((s, i) => (
+          {[tr("待确认"), tr("已确认"), tr("已恢复")].map((s, i) => (
             <button
               className={tab === i ? "selected" : ""}
               key={s}
@@ -65,7 +73,12 @@ export function Alerts(ctx: Context & { compact?: boolean }) {
       {error}
       {!shown.length && (
         <Empty>
-          <CheckCheck /> 暂无{["待确认", "已确认", "已恢复"][tab]}告警
+          <CheckCheck />
+          {
+            [tr("暂无待确认告警"), tr("暂无已确认告警"), tr("暂无已恢复告警")][
+              tab
+            ]
+          }
         </Empty>
       )}
       {shown.map((a) => (
@@ -76,16 +89,16 @@ export function Alerts(ctx: Context & { compact?: boolean }) {
             </span>
             <div>
               <b>
-                {metricName[a.Kind]}
-                {a.Limit && a.Kind !== "OFFLINE" ? "过高" : ""}
+                {(a.Limit && thresholdAlerts[a.Kind]) || metricName[a.Kind]}
               </b>
               <small>
-                {a.cluster.Name} · {a.cluster.ID}
+                {displayName(o, a.cluster)} · {a.cluster.ID}
               </small>
               {!compact && (
                 <small>
-                  {when(a.Opened)} {a.AckBy ? " · " + a.AckBy + " 已确认" : ""}{" "}
-                  {a.Resolved ? " · 恢复于 " + when(a.Resolved) : ""}
+                  {when(a.Opened)}{" "}
+                  {a.AckBy ? " · " + a.AckBy + tr(" 已确认") : ""}{" "}
+                  {a.Resolved ? tr(" · 恢复于 ") + when(a.Resolved) : ""}
                 </small>
               )}
             </div>
@@ -97,7 +110,7 @@ export function Alerts(ctx: Context & { compact?: boolean }) {
                 {compact
                   ? age(a.Opened, o)
                   : a.Limit
-                    ? "阈值 " +
+                    ? tr("阈值 ") +
                       a.Limit +
                       (a.Kind === "OFFLINE" ? " s" : unit(a.Kind))
                     : ""}
@@ -111,18 +124,19 @@ export function Alerts(ctx: Context & { compact?: boolean }) {
                 run(async () => {
                   await acknowledge(a.cluster, a.ID);
                   await ctx.refresh();
-                  ctx.notify("告警已确认");
+                  ctx.notify(tr("告警已确认"));
                 })
               }
             >
-              确认告警
+              {tr("确认告警")}
             </button>
           )}
         </div>
       ))}
       {compact && (
         <button className="alarmFooter" onClick={() => ctx.go("alerts")}>
-          进入告警中心 <ChevronRight size={15} />
+          {tr("进入告警中心 ")}
+          <ChevronRight size={15} />
         </button>
       )}
     </Panel>
@@ -173,27 +187,34 @@ export function OverviewPage(ctx: Context) {
                 >
                   <Icon />
                 </span>
-                {["健康集群", "GPU 总数", "实时请求速率", "GPU 平均利用率"][i]}
+                {
+                  [
+                    tr("健康集群"),
+                    tr("GPU 总数"),
+                    tr("实时请求速率"),
+                    tr("GPU 平均利用率"),
+                  ][i]
+                }
               </div>
               <div className="number">
                 {n === undefined ? "—" : fmt(n)}
-                <span>{[" / " + registered, " 张", " RPS", "%"][i]}</span>
+                <span>{[" / " + registered, tr(" 张"), " RPS", "%"][i]}</span>
               </div>
               <small>
                 {i === 0 ? (
-                  "已接入 " + registered + " 个集群"
+                  tr("已接入 ") + registered + tr(" 个集群")
                 ) : i === 1 ? (
-                  "活跃集群汇总"
+                  tr("活跃集群汇总")
                 ) : rows.length > 1 && prev ? (
                   <>
                     <b className={delta < 0 ? "down" : "up"}>
                       {delta < 0 ? <ArrowDownRight /> : <ArrowUpRight />}
                       {Math.abs(delta).toFixed(1)}%
                     </b>{" "}
-                    较窗口起点
+                    {tr("较窗口起点")}
                   </>
                 ) : (
-                  "等待新数据"
+                  tr("等待新数据")
                 )}
               </small>
               {i < 2 && registered > 0 && registered <= 16 ? (
@@ -213,7 +234,7 @@ export function OverviewPage(ctx: Context) {
                     return (
                       <i
                         key={c.ID}
-                        title={c.Name}
+                        title={displayName(ctx.o, c)}
                         style={{
                           background:
                             active && (i === 1 || latest?.Healthy)

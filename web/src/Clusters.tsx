@@ -1,3 +1,4 @@
+import { tr, displayName } from "./i18n";
 import { DomainSelect } from "./planning/DomainSelect";
 import { PagedList } from "./PagedList";
 import { useState } from "react";
@@ -109,21 +110,21 @@ function Editor({
           run(async () => {
             await send(action, cfg, next, c?.Version || 0);
             close();
-            ctx.notify("已保存集群配置");
+            ctx.notify(tr("已保存集群配置"));
             await ctx.refresh();
           });
         }}
       >
         {action === "RULES" ? (
           <>
-            <p>超过阈值时生成告警，指标恢复后自动关闭。</p>
+            <p>{tr("超过阈值时生成告警，指标恢复后自动关闭。")}</p>
             <div className="formGrid">
               {(["Util", "KV", "TTFT", "TPOT"] as const).map((k, i) => (
                 <label key={k}>
                   {
                     [
-                      "GPU 利用率 (%)",
-                      "KV 缓存占用 (%)",
+                      tr("GPU 利用率 (%)"),
+                      tr("KV 缓存占用 (%)"),
                       "TTFT P99 (ms)",
                       "TPOT P99 (ms)",
                     ][i]
@@ -144,17 +145,17 @@ function Editor({
           <>
             <div className="formGrid">
               <label>
-                集群名称
+                {tr("集群名称")}
                 <input
                   name="name"
                   defaultValue={c?.Name}
-                  placeholder="上海"
+                  placeholder={tr("上海")}
                   maxLength={48}
                   required
                 />
               </label>
               <label>
-                集群 ID
+                {tr("集群 ID")}
                 <input
                   name="id"
                   readOnly={!!c}
@@ -165,7 +166,7 @@ function Editor({
                 />
               </label>
               <label>
-                区域 ID
+                {tr("区域 ID")}
                 <input
                   name="region"
                   defaultValue={c?.Region}
@@ -174,7 +175,7 @@ function Editor({
                 />
               </label>
               <label>
-                资源池 ID
+                {tr("资源池 ID")}
                 <input
                   name="pool"
                   readOnly={!!c}
@@ -184,14 +185,14 @@ function Editor({
                 />
               </label>
               <label>
-                引擎
+                {tr("引擎")}
                 <select name="engine" defaultValue={c?.Engine}>
                   <option value="vllm">vLLM</option>
                   <option value="sglang">SGLang</option>
                 </select>
               </label>
               <label>
-                观测身份
+                {tr("观测身份")}
                 <input
                   name="source"
                   required
@@ -203,7 +204,7 @@ function Editor({
                 />
               </label>
               <label>
-                纬度
+                {tr("纬度")}
                 <input
                   type="number"
                   name="lat"
@@ -215,7 +216,7 @@ function Editor({
                 />
               </label>
               <label>
-                经度
+                {tr("经度")}
                 <input
                   type="number"
                   name="lon"
@@ -228,9 +229,11 @@ function Editor({
               </label>
             </div>
             <p className="note">
-              登记后需观测身份上报健康心跳，再手动启用。资源池绑定后不可修改。
+              {tr(
+                "登记后需观测身份上报健康心跳，再手动启用。资源池绑定后不可修改。",
+              )}
               {ctx.o.Environment === "lab"
-                ? "本地演练使用 lab-agent，每 5 秒更新。"
+                ? tr("本地演练使用 lab-agent，每 5 秒更新。")
                 : ""}
             </p>
           </>
@@ -238,10 +241,10 @@ function Editor({
         {error}
         <footer>
           <button type="button" onClick={close}>
-            取消
+            {tr("取消")}
           </button>
           <button className="primary" disabled={busy}>
-            保存
+            {tr("保存")}
           </button>
         </footer>
       </form>
@@ -279,27 +282,30 @@ export function ClusterDetail({
     (v) => operator || (v === "DRAIN" && ctx.o.User.Role === "sre"),
   );
   return (
-    <Sheet title={c.Name + " · " + c.ID} close={close}>
+    <Sheet title={displayName(ctx.o, c) + " · " + c.ID} close={close}>
       <div className="between">
         <State value={status(c, ctx.o)} />
-        <small>配置 v{c.Version}</small>
+        <small>
+          {tr("配置 v")}
+          {c.Version}
+        </small>
       </div>
       <div className="facts">
         {[
-          ["区域", c.Region],
-          ["资源池", c.Pool],
-          ["推理引擎", c.Engine],
-          ["观测身份", c.Source],
-          ["心跳", m ? when(m.At) : "未上报"],
-          ["GPU", ok ? m?.GPUs : "未知"],
-          ["在途请求", ok ? m?.Active : "未知"],
-          ["排空确认", c.DrainConfirmed ? "已确认" : "未确认"],
-          ["TTFT P99", ok && m ? latencyText(m.TTFT) : "未知"],
+          [tr("区域"), c.Region],
+          [tr("资源池"), c.Pool],
+          [tr("推理引擎"), c.Engine],
+          [tr("观测身份"), c.Source],
+          [tr("心跳"), m ? when(m.At) : tr("未上报")],
+          ["GPU", ok ? m?.GPUs : tr("未知")],
+          [tr("在途请求"), ok ? m?.Active : tr("未知")],
+          [tr("排空确认"), c.DrainConfirmed ? tr("已确认") : tr("未确认")],
+          ["TTFT P99", ok && m ? latencyText(m.TTFT) : tr("未知")],
           [
             "TPOT P99",
             ok && m
               ? latencyText(m.TPOT, m.Latency === "SINGLE_TOKEN")
-              : "未知",
+              : tr("未知"),
           ],
         ].map(([k, v]) => (
           <div key={k}>
@@ -309,15 +315,15 @@ export function ClusterDetail({
         ))}
       </div>
       <div className="between">
-        <h3>请求速率</h3>
-        <b>{ok ? fmt(m!.RPS) + " RPS" : "暂无实时数据"}</b>
+        <h3>{tr("请求速率")}</h3>
+        <b>{ok ? fmt(m!.RPS) + " RPS" : tr("暂无实时数据")}</b>
       </div>
       <Spark values={c.History.map((x) => x.RPS)} color="#3474f5" chart />
       <div className="between">
         <small>{c.History.length ? when(c.History[0].At) : ""}</small>
         <small>{m ? when(m.At) : ""}</small>
       </div>
-      <h3>生命周期</h3>
+      <h3>{tr("生命周期")}</h3>
       <div className="flex wrap">
         {commands.map((a) => (
           <button
@@ -332,15 +338,15 @@ export function ClusterDetail({
         {operator && c.State !== "RETIRED" && (
           <button onClick={() => set("RULES")}>
             <SlidersHorizontal />
-            告警规则
+            {tr("告警规则")}
           </button>
         )}
       </div>
       {commands.some(waiting) && (
         <p className="note">
           {c.State === "REGISTERED"
-            ? "等待健康心跳或排空确认"
-            : "等待状态切换后的新心跳和排空确认"}
+            ? tr("等待健康心跳或排空确认")
+            : tr("等待状态切换后的新心跳和排空确认")}
         </p>
       )}
       {action &&
@@ -349,16 +355,16 @@ export function ClusterDetail({
         ) : (
           <div className="note">
             <p>
-              确认{actionText[action]}？
+              {tr("确认{action}？").replace("{action}", actionText[action])}
               {action === "DRAIN"
-                ? "停止新增授权，未决份额会继续保留。"
+                ? tr("停止新增授权，未决份额会继续保留。")
                 : action === "RETIRE"
-                  ? "退役后将保留历史记录，无法重新启用。"
+                  ? tr("退役后将保留历史记录，无法重新启用。")
                   : ""}
             </p>
             {error}
             <div className="flex">
-              <button onClick={() => set("")}>取消</button>
+              <button onClick={() => set("")}>{tr("取消")}</button>
               <button
                 className="primary"
                 disabled={busy || waiting(action)}
@@ -367,11 +373,11 @@ export function ClusterDetail({
                     await send(action, config(c), c.Rules, c.Version);
                     set("");
                     await ctx.refresh();
-                    ctx.notify("状态已更新");
+                    ctx.notify(tr("状态已更新"));
                   })
                 }
               >
-                确认操作
+                {tr("确认操作")}
               </button>
             </div>
           </div>
@@ -410,21 +416,21 @@ export function Clusters(ctx: Context & { compact?: boolean }) {
   const clusters = o.Clusters.filter(
     (c) =>
       (filter ? c.State === filter : c.State !== "RETIRED") &&
-      [c.Name, c.ID, c.Region, c.Pool]
+      [c.Name, displayName(o, c), c.ID, c.Region, c.Pool]
         .join(" ")
         .toLowerCase()
         .includes(q.toLowerCase()),
   );
   return (
     <Panel
-      title={compact ? "集群运行状态" : "集群列表 · " + clusters.length}
+      title={compact ? tr("集群运行状态") : tr("集群列表 · ") + clusters.length}
       action={
         compact ? (
           <More onClick={() => ctx.go("clusters")} />
         ) : o.User.Role === "operator" ? (
           <button className="primary" onClick={() => setAdd(true)}>
             <Plus />
-            接入集群
+            {tr("接入集群")}
           </button>
         ) : null
       }
@@ -434,17 +440,17 @@ export function Clusters(ctx: Context & { compact?: boolean }) {
           <div className="search">
             <Search size={16} />
             <input
-              placeholder="搜索名称、区域或资源池"
+              placeholder={tr("搜索名称、区域或资源池")}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           </div>
           <select
-            aria-label="筛选状态"
+            aria-label={tr("筛选状态")}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
-            <option value="">所有在管集群</option>
+            <option value="">{tr("所有在管集群")}</option>
             {Object.keys(nextActions).map((k) => (
               <option value={k} key={k}>
                 {stateText[k]}
@@ -453,20 +459,20 @@ export function Clusters(ctx: Context & { compact?: boolean }) {
           </select>
         </div>
       )}
-      <PagedList key={filter + "/" + q} label="集群" rows={clusters}>
+      <PagedList key={filter + "/" + q} label={tr("集群")} rows={clusters}>
         {(rows) => (
           <div className="scroll">
             <table>
               <thead>
                 <tr>
                   {[
-                    "集群名称",
-                    "区域",
-                    "状态",
-                    "GPU 数量",
-                    "GPU 利用率",
-                    "KV 缓存",
-                    "请求速率",
+                    tr("集群名称"),
+                    tr("区域"),
+                    tr("状态"),
+                    tr("GPU 数量"),
+                    tr("GPU 利用率"),
+                    tr("KV 缓存"),
+                    tr("请求速率"),
                     "TTFT P99",
                     "",
                   ].map((f) => (
@@ -485,7 +491,7 @@ export function Clusters(ctx: Context & { compact?: boolean }) {
                             {c.Engine === "vllm" ? <Server /> : <Box />}
                           </span>
                           <b>
-                            {c.Name}
+                            {displayName(o, c)}
                             <small>{c.ID}</small>
                           </b>
                         </button>
@@ -520,7 +526,7 @@ export function Clusters(ctx: Context & { compact?: boolean }) {
           </div>
         )}
       </PagedList>
-      {!clusters.length && <Empty>暂无匹配的集群</Empty>}
+      {!clusters.length && <Empty>{tr("暂无匹配的集群")}</Empty>}
       {add && (
         <Editor action="REGISTER" ctx={ctx} close={() => setAdd(false)} />
       )}
@@ -530,21 +536,21 @@ export function Clusters(ctx: Context & { compact?: boolean }) {
 export function Topology(ctx: Context) {
   const catalog = ctx.o.Catalog;
   const [node, choose] = useState("");
-  if (!catalog) return <Empty>尚未发布依赖图</Empty>;
+  if (!catalog) return <Empty>{tr("尚未发布依赖图")}</Empty>;
   const graph = catalog.Graph,
     all = Object.keys(graph).sort(),
     current = Object.hasOwn(graph, node) ? node : catalog.Pools[0]?.ID;
   const dependents = all.filter((k) => graph[k]?.includes(current));
   return (
     <Panel
-      title="物理依赖关系"
+      title={tr("物理依赖关系")}
       action={<DomainSelect rows={all} current={current} choose={choose} />}
     >
       <div className="dependencies">
         {[
-          ["上游依赖", graph[current] || []],
-          ["当前资源", [current]],
-          ["直接影响", dependents],
+          [tr("上游依赖"), graph[current] || []],
+          [tr("当前资源"), [current]],
+          [tr("直接影响"), dependents],
         ].map(([title, ids]) => (
           <div key={String(title)}>
             <small>{title}</small>
@@ -569,7 +575,7 @@ export function Topology(ctx: Context) {
         ))}
       </div>
       <PagedList
-        label="资源池"
+        label={tr("资源池")}
         rows={catalog.Pools}
         search={(p, q) =>
           [p.ID, p.Model, p.Ingress, p.Zone, ...(p.Resources ?? [])]
@@ -582,10 +588,10 @@ export function Topology(ctx: Context) {
             <table>
               <thead>
                 <tr>
-                  <th>资源池</th>
-                  <th>模型</th>
-                  <th>入口</th>
-                  <th>共享资源</th>
+                  <th>{tr("资源池")}</th>
+                  <th>{tr("模型")}</th>
+                  <th>{tr("入口")}</th>
+                  <th>{tr("共享资源")}</th>
                 </tr>
               </thead>
               <tbody>

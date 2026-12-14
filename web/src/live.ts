@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { authHeaders, request, Overview, Cluster } from "./api";
 
 // Older stored cluster records can contain null slices. Normalize only
@@ -16,7 +17,7 @@ export async function snapshot() {
       "fleet?after=" + encodeURIComponent(next),
     );
     if (page.data.Next && page.data.Next <= next)
-      throw new Error("集群分页游标未推进");
+      throw new Error(tr("集群分页游标未推进"));
     data.Clusters.push(...page.data.Clusters);
     next = page.data.Next;
   }

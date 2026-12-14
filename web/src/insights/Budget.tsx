@@ -1,3 +1,4 @@
+import { tr, localizedLabels, displayName, locale } from "../i18n";
 import { useState } from "react";
 import { Context, request, uuid } from "../api";
 import { Panel, Sheet, useAction, Empty } from "../ui";
@@ -30,15 +31,15 @@ type Report = {
   Unallocated: string[];
 };
 const money = (n: number) =>
-  "¥" + (n / 1e6).toLocaleString("zh-CN", { maximumFractionDigits: 6 });
+  "¥" + (n / 1e6).toLocaleString(locale, { maximumFractionDigits: 6 });
 const date = (day: number) =>
   new Date(day * 86400000).toISOString().slice(0, 10);
-const states = {
+const states = localizedLabels({
   OVER: "已超预算",
   WARN: "接近上限",
   OK: "预算内",
   UNKNOWN: "数据不完整",
-};
+});
 const center = ({ ID, Parent, Clusters, LimitMicros }: Row) => ({
   ID,
   Parent,
@@ -73,7 +74,13 @@ function Editor({
   const day = Math.floor(ctx.o.Now / 86400);
   return (
     <Sheet
-      title={invoice ? "登记外部账单" : target ? "调整预算" : "新增成本中心"}
+      title={
+        invoice
+          ? tr("登记外部账单")
+          : target
+            ? tr("调整预算")
+            : tr("新增成本中心")
+      }
       close={close}
     >
       <form
@@ -118,7 +125,7 @@ function Editor({
         }}
       >
         <label>
-          {invoice ? "账单行号" : "中心标识"}
+          {invoice ? tr("账单行号") : tr("中心标识")}
           <input
             name="id"
             required
@@ -130,7 +137,7 @@ function Editor({
         {invoice ? (
           <>
             <label>
-              费用日期（UTC）
+              {tr("费用日期（UTC）")}
               <input
                 type="date"
                 name="day"
@@ -141,12 +148,13 @@ function Editor({
               />
             </label>
             {[
-              ["compute", "算力"],
-              ["network", "网络"],
-              ["storage", "存储"],
+              ["compute", tr("算力")],
+              ["network", tr("网络")],
+              ["storage", tr("存储")],
             ].map(([k, title]) => (
               <label key={k}>
-                {title}费（元）
+                {title}
+                {tr("费（元）")}
                 <input
                   name={k}
                   type="number"
@@ -161,9 +169,9 @@ function Editor({
         ) : (
           <>
             <label>
-              上级中心
+              {tr("上级中心")}
               <select name="parent" defaultValue={target?.Parent ?? ""}>
-                <option value="">项目直属</option>
+                <option value="">{tr("项目直属")}</option>
                 {frozen.Rows.filter(
                   (v) => v !== target && v.ID !== target?.ID,
                 ).map((v) => (
@@ -172,7 +180,7 @@ function Editor({
               </select>
             </label>
             <label>
-              预算上限（元）
+              {tr("预算上限（元）")}
               <input
                 name="limit"
                 type="number"
@@ -185,7 +193,7 @@ function Editor({
           </>
         )}
         <label>
-          计费集群
+          {tr("计费集群")}
           <select
             name="cluster"
             required={invoice}
@@ -194,19 +202,21 @@ function Editor({
           >
             {pool.map((c) => (
               <option key={c.ID} value={c.ID}>
-                {c.Name} · {c.ID}
+                {displayName(ctx.o, c)} · {c.ID}
               </option>
             ))}
           </select>
         </label>
         <p className="note">
           {invoice
-            ? "同一项目的账单行号必须唯一。提交后保留原始记录。"
-            : "可多选。每个集群只归属一个中心。调整归属后按新结构汇总历史费用。"}
+            ? tr("同一项目的账单行号必须唯一。提交后保留原始记录。")
+            : tr(
+                "可多选。每个集群只归属一个中心。调整归属后按新结构汇总历史费用。",
+              )}
         </p>
         {error}
         <button className="primary" disabled={busy}>
-          {invoice ? "提交账单" : "保存预算"}
+          {invoice ? tr("提交账单") : tr("保存预算")}
         </button>
       </form>
     </Sheet>
@@ -227,20 +237,21 @@ export function Budget(ctx: Context) {
     <div className="insight">
       <div className="insRow">
         <small>
-          {o.User.Tenant} / {o.User.Scope} · 近 30 个 UTC 自然日
+          {o.User.Tenant} / {o.User.Scope}
+          {tr(" · 近 30 个 UTC 自然日")}
         </small>
         <div className="flex wrap">
-          <DownloadJSON data={b} name="budget" title="导出对账单" />
+          <DownloadJSON data={b} name="budget" title={tr("导出对账单")} />
           {write && (
             <>
               <button
                 disabled={!o.Clusters.length}
                 onClick={() => edit("invoice")}
               >
-                登记账单
+                {tr("登记账单")}
               </button>
               <button className="primary" onClick={() => edit("new")}>
-                新增成本中心
+                {tr("新增成本中心")}
               </button>
             </>
           )}
@@ -248,28 +259,28 @@ export function Budget(ctx: Context) {
       </div>
       <Summary
         items={[
-          ["成本中心", b.Rows.length, "按当前归属逐级汇总"],
+          [tr("成本中心"), b.Rows.length, tr("按当前归属逐级汇总")],
           [
-            "预算预警",
+            tr("预算预警"),
             b.Rows.filter((v) => ["WARN", "OVER"].includes(v.State)).length,
-            "达到 80% 触发提醒",
+            tr("达到 80% 触发提醒"),
           ],
-          ["待分配集群", b.Unallocated.length, "未分配费用单列"],
-          ["扩容建议", b.Purchases.length, "基于未来 5 分钟预测"],
+          [tr("待分配集群"), b.Unallocated.length, tr("未分配费用单列")],
+          [tr("扩容建议"), b.Purchases.length, tr("基于未来 5 分钟预测")],
         ]}
       />
-      <Panel title="组织与项目预算">
+      <Panel title={tr("组织与项目预算")}>
         {b.Rows.length ? (
           <Rows
             headers={[
-              "中心",
-              "上级",
-              "直属集群",
-              "预算",
-              "计量算力费",
-              "账单合计",
-              "算力差额",
-              "状态",
+              tr("中心"),
+              tr("上级"),
+              tr("直属集群"),
+              tr("预算"),
+              tr("计量算力费"),
+              tr("账单合计"),
+              tr("算力差额"),
+              tr("状态"),
               "",
             ]}
           >
@@ -277,36 +288,52 @@ export function Budget(ctx: Context) {
               <tr key={v.ID}>
                 <td>{v.ID}</td>
                 <td>{v.Parent || o.User.Scope}</td>
-                <td>{v.Clusters?.join("、") || "—"}</td>
+                <td>{v.Clusters?.join(tr("、")) || "—"}</td>
                 <td>{money(v.LimitMicros)}</td>
                 <td>{money(v.EstimatedMicros)}</td>
                 <td>{money(v.BilledMicros)}</td>
                 <td>{money(v.ComputeMicros - v.EstimatedMicros)}</td>
                 <td>
                   <strong>{states[v.State]}</strong>
-                  {v.Incomplete && <small> 采样不足</small>}
+                  {v.Incomplete && <small>{tr(" 采样不足")}</small>}
                 </td>
                 <td>
-                  {write && <button onClick={() => edit(v)}>调整预算</button>}
+                  {write && (
+                    <button onClick={() => edit(v)}>{tr("调整预算")}</button>
+                  )}
                 </td>
               </tr>
             ))}
           </Rows>
         ) : (
-          <Empty>尚未分配预算</Empty>
+          <Empty>{tr("尚未分配预算")}</Empty>
         )}
         <div className="insPad">
           <p className="note">
-            算力费取账单与计量的较大值，再加网络与存储费用。差额为外部算力费减去计量值。预警仅供复核。
+            {tr(
+              "算力费取账单与计量的较大值，再加网络与存储费用。差额为外部算力费减去计量值。预警仅供复核。",
+            )}
           </p>
           {b.Unallocated.length > 0 && (
-            <small>未分配 · {b.Unallocated.join("、")}</small>
+            <small>
+              {tr("未分配 · ")}
+              {b.Unallocated.join(tr("、"))}
+            </small>
           )}
         </div>
       </Panel>
-      <Panel title="外部账单">
+      <Panel title={tr("外部账单")}>
         {b.Invoices?.length ? (
-          <Rows headers={["行号", "日期", "集群", "算力", "网络", "存储"]}>
+          <Rows
+            headers={[
+              tr("行号"),
+              tr("日期"),
+              tr("集群"),
+              tr("算力"),
+              tr("网络"),
+              tr("存储"),
+            ]}
+          >
             {b.Invoices.map((i) => (
               <tr key={i.ID}>
                 <td>{i.ID}</td>
@@ -319,12 +346,12 @@ export function Budget(ctx: Context) {
             ))}
           </Rows>
         ) : (
-          <Empty>尚无外部费用记录</Empty>
+          <Empty>{tr("尚无外部费用记录")}</Empty>
         )}
       </Panel>
-      <Panel title="采购参考">
+      <Panel title={tr("采购参考")}>
         {b.Purchases.length ? (
-          <Rows headers={["集群", "建议增加 GPU", "每小时增量"]}>
+          <Rows headers={[tr("集群"), tr("建议增加 GPU"), tr("每小时增量")]}>
             {b.Purchases.map((p) => (
               <tr key={p.Cluster}>
                 <td>{p.Cluster}</td>
@@ -334,7 +361,7 @@ export function Budget(ctx: Context) {
             ))}
           </Rows>
         ) : (
-          <Empty>暂无同时具备可信扩容预测与有效单价的集群</Empty>
+          <Empty>{tr("暂无同时具备可信扩容预测与有效单价的集群")}</Empty>
         )}
       </Panel>
       {mode && (
@@ -346,7 +373,7 @@ export function Budget(ctx: Context) {
           done={() => {
             edit("");
             reload();
-            notify("对账单已更新");
+            notify(tr("对账单已更新"));
           }}
         />
       )}

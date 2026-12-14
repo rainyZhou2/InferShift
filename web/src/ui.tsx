@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { ReactNode, useEffect, useId, useRef, useState } from "react";
 import { X, ChevronRight } from "lucide-react";
 import { stateText } from "./api";
@@ -39,7 +40,7 @@ export function Sheet({
       <div className="sheet">
         <header>
           <h2>{title}</h2>
-          <button className="icon" onClick={close} aria-label="关闭">
+          <button className="icon" onClick={close} aria-label={tr("关闭")}>
             <X />
           </button>
         </header>
@@ -71,7 +72,7 @@ export function Panel({
 }
 export function More({
   onClick,
-  label = "查看全部",
+  label = tr("查看全部"),
 }: {
   onClick: () => void;
   label?: string;
@@ -134,17 +135,40 @@ export function Spark({
     </svg>
   );
 }
+export function JsonFile({
+  name,
+  required,
+}: {
+  name: string;
+  required?: boolean;
+}) {
+  const [filename, select] = useState("");
+  return (
+    <span className="jsonFile">
+      <input
+        type="file"
+        name={name}
+        required={required}
+        accept=".json,application/json"
+        onChange={(event) => select(event.currentTarget.files?.[0]?.name ?? "")}
+      />
+      <span aria-hidden="true">{tr("选择文件")}</span>
+      <span aria-hidden="true">{filename || tr("未选择文件")}</span>
+    </span>
+  );
+}
+
 export function useAction() {
-  const [error, setError] = useState(""),
+  const [error, setError] = useState<Error>(),
     [busy, setBusy] = useState(false);
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       await fn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err : new Error(String(err)));
     } finally {
       setBusy(false);
     }
@@ -154,7 +178,7 @@ export function useAction() {
     busy,
     error: error ? (
       <div className="error" role="alert">
-        {error}
+        {error.message}
       </div>
     ) : null,
   };

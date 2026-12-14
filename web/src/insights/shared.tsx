@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useState, useEffect, ReactNode } from "react";
 import { Download } from "lucide-react";
 import { Overview, request, fmt, saveJSON } from "../api";
@@ -28,7 +29,7 @@ export function useInsight<T>(
     };
   }, [key, counter, tick, path, allowed]);
   const current = key === item?.key ? item : undefined;
-  const error = !allowed ? "当前角色无权查看分析数据" : current?.error;
+  const error = !allowed ? tr("当前角色无权查看分析数据") : current?.error;
   return {
     value: current?.value,
     reload: () => bump((n) => n + 1),
@@ -37,7 +38,7 @@ export function useInsight<T>(
         {error}
       </div>
     ) : !current && path ? (
-      <Empty>正在读取…</Empty>
+      <Empty>{tr("正在读取…")}</Empty>
     ) : null,
   };
 }
@@ -138,7 +139,7 @@ export function Timeline({
   band?: [number, number];
 }) {
   const [hover, setHover] = useState<number>();
-  if (!times.length) return <Empty>暂无采样</Empty>;
+  if (!times.length) return <Empty>{tr("暂无采样")}</Empty>;
   const last = times.length - 1;
   const from = times[0],
     to = times[last],
@@ -164,7 +165,7 @@ export function Timeline({
       </div>
       <svg
         role="img"
-        aria-label={lines.map((v) => v.label).join("、") + " 趋势图"}
+        aria-label={lines.map((v) => v.label).join(tr("、")) + tr(" 趋势图")}
         viewBox="0 0 880 140"
         preserveAspectRatio="none"
         className="graph"
@@ -236,7 +237,8 @@ export function Timeline({
       <div className="between">
         <small>{format(from)}</small>
         <small>
-          峰值 {fmt(top)}
+          {tr("峰值 ")}
+          {fmt(top)}
           {unit}
         </small>
         <small>{format(to)}</small>
@@ -246,7 +248,7 @@ export function Timeline({
 }
 export const ratio = (v: number, d: number) =>
   d ? fmt((100 * v) / d) + "%" : "—";
-export const names: Record<string, string> = {
+export const names: Record<string, string> = localizedLabels({
   "insufficient-data": "观测不足",
   "invalid-thresholds": "未配置有效阈值",
   "stale-or-inactive": "心跳过期、未启用或不健康",
@@ -259,4 +261,4 @@ export const names: Record<string, string> = {
   "check-source": "检查断采",
   "consolidate-review": "评估合并低利用率实例",
   "report-tokens": "补齐 Token 计量",
-};
+});

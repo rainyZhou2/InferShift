@@ -1,3 +1,4 @@
+import { tr, localizedLabels, displayName } from "../i18n";
 import { useState } from "react";
 import { Download, KeyRound } from "lucide-react";
 import { type Config, type Context, fresh, latest, saveJSON } from "../api";
@@ -6,7 +7,7 @@ import { type Dashboard, useSnapshot, value } from "./common";
 import { Permit } from "./resources";
 import "./catalog.css";
 
-const clouds: Record<string, string> = {
+const clouds: Record<string, string> = localizedLabels({
   private: "自建 Kubernetes",
   aws: "Amazon EKS",
   azure: "Azure AKS",
@@ -15,7 +16,7 @@ const clouds: Record<string, string> = {
   tencent: "腾讯云 TKE",
   huawei: "华为云 CCE",
   other: "其他 Kubernetes",
-};
+});
 type Binding = { UID: string; Cloud?: string; Config: Config };
 type PermitPage = { Items: Binding[]; Next: string };
 type Values = {
@@ -33,8 +34,8 @@ type Values = {
 export function Onboarding(ctx: Context) {
   if (ctx.o.User.Role !== "operator")
     return (
-      <Panel title="多云集群接入">
-        <Empty>需要操作员权限才能管理授权或生成接入配置。</Empty>
+      <Panel title={tr("多云集群接入")}>
+        <Empty>{tr("需要操作员权限才能管理授权或生成接入配置。")}</Empty>
       </Panel>
     );
   return <Wizard ctx={ctx} />;
@@ -74,35 +75,35 @@ function Wizard({ ctx }: { ctx: Context }) {
     inventory.Source === current.Config.Source;
   const checks = [
     [
-      "代理已按授权身份登记",
+      tr("代理已按授权身份登记"),
       !!cluster &&
         cluster.Source === current?.Config.Source &&
         cluster.Pool === current.Config.Pool,
     ],
-    ["设备清单与 UID 一致", confirmed],
+    [tr("设备清单与 UID 一致"), confirmed],
     [
-      "设备证据有效",
+      tr("设备证据有效"),
       confirmed &&
         !inventory?.DeviceConflict &&
         !!inventory &&
         ctx.o.Now < inventory.DeviceUntil,
     ],
     [
-      "集群心跳新鲜且健康",
+      tr("集群心跳新鲜且健康"),
       !!cluster && fresh(cluster, ctx.o) && !!sample?.Healthy,
     ],
     [
-      "清单与心跳卡数一致",
+      tr("清单与心跳卡数一致"),
       confirmed && !!inventory?.GPUs && inventory.GPUs === sample?.GPUs,
     ],
   ] as const;
   return (
     <>
-      <Panel title="1 · 授权集群发现">
+      <Panel title={tr("1 · 授权集群发现")}>
         <div className="onboarding">
           <div className="toolbar">
             <label>
-              云环境
+              {tr("云环境")}
               <select value={cloud} onChange={(e) => setCloud(e.target.value)}>
                 {Object.entries(clouds).map(([id, title]) => (
                   <option value={id} key={id}>
@@ -117,12 +118,13 @@ function Wizard({ ctx }: { ctx: Context }) {
               onClick={() => show(true)}
             >
               <KeyRound />
-              授权新集群
+              {tr("授权新集群")}
             </button>
           </div>
           <p>
-            在目标 Kubernetes 集群核对 kube-system
-            UID，为每个集群单独分配观测身份、资源池和证书。云标识会随授权记录保存，跨云路由仍需单独配置。
+            {tr(
+              "在目标 Kubernetes 集群核对 kube-system UID，为每个集群单独分配观测身份、资源池和证书。云标识会随授权记录保存，跨云路由仍需单独配置。",
+            )}
           </p>
           <pre>
             kubectl get namespace kube-system -o
@@ -131,59 +133,67 @@ function Wizard({ ctx }: { ctx: Context }) {
           {dashboard.error}
         </div>
       </Panel>
-      <Panel title="2 · 配置只读代理">
+      <Panel title={tr("2 · 配置只读代理")}>
         <div className="onboarding">
           {permits.error}
           <div className="toolbar">
             <label>
-              已授权集群
+              {tr("已授权集群")}
               <select
                 value={current ? selected : ""}
                 onChange={(e) => select(e.target.value)}
               >
-                <option value="">选择集群</option>
+                <option value="">{tr("选择集群")}</option>
                 {permits.data?.Items.map((p) => (
                   <option key={p.Config.ID} value={p.Config.ID}>
-                    {p.Config.Name} · {p.Config.ID} ·{" "}
-                    {clouds[p.Cloud || ""] || p.Cloud || "未标注云环境"}
+                    {displayName(ctx.o, p.Config)} · {p.Config.ID} ·{" "}
+                    {clouds[p.Cloud || ""] || p.Cloud || tr("未标注云环境")}
                   </option>
                 ))}
               </select>
             </label>
             {pages.length > 1 && (
-              <button onClick={() => pageTo(pages.slice(0, -1))}>上一页</button>
+              <button onClick={() => pageTo(pages.slice(0, -1))}>
+                {tr("上一页")}
+              </button>
             )}
             {next && (
-              <button onClick={() => pageTo([...pages, next])}>下一页</button>
+              <button onClick={() => pageTo([...pages, next])}>
+                {tr("下一页")}
+              </button>
             )}
           </div>
           {selected && !current && permits.data && (
-            <small>请在授权清单中翻页查找 {selected}。</small>
+            <small>
+              {tr("请在授权清单中翻页查找 ")}
+              {selected}
+              {tr("。")}
+            </small>
           )}
           {current && (
             <>
               <div className="facts">
                 <div>
-                  <small>地域与资源池</small>
+                  <small>{tr("地域与资源池")}</small>
                   <b>
                     {current.Config.Region} · {current.Config.Pool}
                   </b>
                 </div>
                 <div>
-                  <small>观测身份</small>
+                  <small>{tr("观测身份")}</small>
                   <b>{current.Config.Source}</b>
                 </div>
                 <div>
-                  <small>集群 UID</small>
+                  <small>{tr("集群 UID")}</small>
                   <b>{current.UID}</b>
                 </div>
                 <div>
-                  <small>云标识</small>
-                  <b>{current.Cloud || "未标注"}</b>
+                  <small>{tr("云标识")}</small>
+                  <b>{current.Cloud || tr("未标注")}</b>
                 </div>
               </div>
               {retired ? (
-                <p>此集群已退役，保留原 UID 的绑定记录。</p>
+                <p>{tr("此集群已退役，保留原 UID 的绑定记录。")}</p>
               ) : (
                 <AgentValues key={selected} permit={current} />
               )}
@@ -193,12 +203,12 @@ function Wizard({ ctx }: { ctx: Context }) {
       </Panel>
       {current && (
         <Panel
-          title="3 · 检查接入状态"
+          title={tr("3 · 检查接入状态")}
           action={
             cluster ? (
               <State value={cluster.State} />
             ) : (
-              <small>等待代理登记</small>
+              <small>{tr("等待代理登记")}</small>
             )
           }
         >
@@ -207,14 +217,16 @@ function Wizard({ ctx }: { ctx: Context }) {
               {checks.map(([label, ok]) => (
                 <div key={label}>
                   <span className={"chip " + (ok ? "ACTIVE" : "PENDING")}>
-                    {ok ? "已通过" : "待核验"}
+                    {ok ? tr("已通过") : tr("待核验")}
                   </span>
                   {label}
                 </div>
               ))}
             </div>
             <p>
-              集群登记由授权代理发起。健康检查通过后，在集群管理中核对权限和设备，再决定是否启用。
+              {tr(
+                "集群登记由授权代理发起。健康检查通过后，在集群管理中核对权限和设备，再决定是否启用。",
+              )}
             </p>
             <div className="toolbar">
               <button
@@ -224,13 +236,17 @@ function Wizard({ ctx }: { ctx: Context }) {
                   void ctx.refresh();
                 }}
               >
-                刷新检查
+                {tr("刷新检查")}
               </button>
               {cluster && (
-                <button onClick={() => ctx.open(cluster)}>查看集群状态</button>
+                <button onClick={() => ctx.open(cluster)}>
+                  {tr("查看集群状态")}
+                </button>
               )}
               {inventory && (
-                <button onClick={() => ctx.go("resources")}>核对设备</button>
+                <button onClick={() => ctx.go("resources")}>
+                  {tr("核对设备")}
+                </button>
               )}
             </div>
           </div>
@@ -270,13 +286,13 @@ function httpsOrigin(input: string) {
     parsed.hash ||
     !/^https:\/\/[^\s/@?#\\]+\/?$/.test(input)
   )
-    throw Error("请输入不含凭据、路径或查询参数的 HTTPS 地址。");
+    throw Error(tr("请输入不含凭据、路径或查询参数的 HTTPS 地址。"));
   return parsed.origin;
 }
 function validName(input: string) {
   if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(input))
     throw Error(
-      "命名空间、PVC 与 Secret 名称仅支持小写字母、数字和中间连字符。",
+      tr("命名空间、PVC 与 Secret 名称仅支持小写字母、数字和中间连字符。"),
     );
   return input;
 }
@@ -289,8 +305,9 @@ function AgentValues({ permit }: { permit: Binding }) {
   return (
     <>
       <p>
-        在代理命名空间预置含 ca.crt、tls.crt、tls.key 和 token 的
-        Secret。这里只填写对象名称。请勿粘贴证书、密钥、令牌或 kubeconfig。
+        {tr(
+          "在代理命名空间预置含 ca.crt、tls.crt、tls.key 和 token 的 Secret。这里只填写对象名称。请勿粘贴证书、密钥、令牌或 kubeconfig。",
+        )}
       </p>
       <form
         onChange={() => generate(undefined)}
@@ -307,7 +324,7 @@ function AgentValues({ permit }: { permit: Binding }) {
                 image,
               )
             )
-              throw Error("请输入带 sha256 摘要的代理镜像地址。");
+              throw Error(tr("请输入带 sha256 摘要的代理镜像地址。"));
             const values: Values = {
               controlURL,
               image,
@@ -322,7 +339,7 @@ function AgentValues({ permit }: { permit: Binding }) {
               values.prometheusURL = httpsOrigin(value(f, "PromURL"));
               values.prometheusSecret = validName(value(f, "PromSecret"));
               if (values.prometheusSecret === credentialsSecret)
-                throw Error("监控采集必须使用独立的只读 Secret。");
+                throw Error(tr("监控采集必须使用独立的只读 Secret。"));
             }
             generate(values);
           });
@@ -330,7 +347,7 @@ function AgentValues({ permit }: { permit: Binding }) {
       >
         <div className="formGrid">
           <label>
-            控制面 HTTPS 地址
+            {tr("控制面 HTTPS 地址")}
             <input
               type="url"
               name="Control"
@@ -339,7 +356,7 @@ function AgentValues({ permit }: { permit: Binding }) {
             />
           </label>
           <label>
-            代理镜像
+            {tr("代理镜像")}
             <input
               name="Image"
               required
@@ -348,41 +365,42 @@ function AgentValues({ permit }: { permit: Binding }) {
             />
           </label>
           <label>
-            代理凭据 Secret 名称
+            {tr("代理凭据 Secret 名称")}
             <input name="Secret" required defaultValue="infershift-agent" />
           </label>
           <label>
-            推理命名空间
+            {tr("推理命名空间")}
             <input name="Workload" required defaultValue="inference" />
           </label>
           <label>
-            遥测来源
+            {tr("遥测来源")}
             <select value={source} onChange={(e) => setSource(e.target.value)}>
-              <option value="cm">节点注解与 ConfigMap</option>
-              <option value="site">站点采集器只读卷</option>
-              <option value="prom">Prometheus 只读端点</option>
+              <option value="cm">{tr("节点注解与 ConfigMap")}</option>
+              <option value="site">{tr("站点采集器只读卷")}</option>
+              <option value="prom">{tr("Prometheus 只读端点")}</option>
             </select>
           </label>
           {source === "site" && (
             <>
               <label>
-                站点输出 PVC
+                {tr("站点输出 PVC")}
                 <input name="SiteClaim" placeholder="site-output" required />
               </label>
               <small>
-                使用代理命名空间中的现有卷，两个副本须能同时读取根目录的
-                agent.json。设备与心跳取自同一批次。
+                {tr(
+                  "使用代理命名空间中的现有卷，两个副本须能同时读取根目录的 agent.json。设备与心跳取自同一批次。",
+                )}
               </small>
             </>
           )}
           {source === "prom" && (
             <>
               <label>
-                Prometheus HTTPS 地址
+                {tr("Prometheus HTTPS 地址")}
                 <input type="url" name="PromURL" required />
               </label>
               <label>
-                监控凭据 Secret 名称
+                {tr("监控凭据 Secret 名称")}
                 <input name="PromSecret" required />
               </label>
             </>
@@ -390,20 +408,23 @@ function AgentValues({ permit }: { permit: Binding }) {
         </div>
         {error}
         <div className="toolbar">
-          <button disabled={busy}>生成只读配置</button>
+          <button disabled={busy}>{tr("生成只读配置")}</button>
         </div>
       </form>
       {config && (
         <>
-          <h3>Helm 安装参数</h3>
+          <h3>{tr("Helm 安装参数")}</h3>
           <pre>{JSON.stringify(config, null, 2)}</pre>
           <button onClick={() => saveJSON(config, file)}>
             <Download />
-            下载 Helm 参数
+            {tr("下载 Helm 参数")}
           </button>
           <p>
-            核对节点标签 infershift.io/pool={permit.Config.Pool}
-            、两个可调度的可用区、推理命名空间与遥测来源。下面的命令只在本地渲染部署清单。
+            {tr("核对节点标签 infershift.io/pool=")}
+            {permit.Config.Pool}
+            {tr(
+              "、两个可调度的可用区、推理命名空间与遥测来源。下面的命令只在本地渲染部署清单。",
+            )}
           </p>
           <pre>
             helm template infershift ./deploy/agent --namespace

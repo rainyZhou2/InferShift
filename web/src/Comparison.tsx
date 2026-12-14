@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { useState } from "react";
 import { fmt, Run } from "./api";
 
@@ -31,17 +32,24 @@ export function Comparison({
   return (
     <div className="series">
       <div className="between wrap">
-        <small>{cursor === undefined ? "峰值" : cursor + " s"}</small>
-        <small style={{ color: "#246bea" }}>目标前缀 {legend(0)}</small>
-        <small style={{ color: "#7a55cf" }}>全冷路径 {legend(1)}</small>
+        <small>{cursor === undefined ? tr("峰值") : cursor + " s"}</small>
+        <small style={{ color: "#246bea" }}>
+          {tr("目标前缀 ")}
+          {legend(0)}
+        </small>
+        <small style={{ color: "#7a55cf" }}>
+          {tr("全冷路径 ")}
+          {legend(1)}
+        </small>
         <small style={{ color: "#ac6316" }}>
-          故障 {Scenario.FailureSec}–{Scenario.FailureSec + Scenario.DownSec} s
+          {tr("故障 ")}
+          {Scenario.FailureSec}–{Scenario.FailureSec + Scenario.DownSec} s
         </small>
       </div>
       <svg
         className="graph"
         role="img"
-        aria-label="目标前缀和全冷路径按秒对比"
+        aria-label={tr("目标前缀和全冷路径按秒对比")}
         viewBox="0 0 1000 130"
         preserveAspectRatio="none"
         onPointerMove={(e) => {

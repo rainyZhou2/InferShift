@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useState, useRef } from "react";
 import { Context, request, uuid } from "../api";
 import { Panel, Sheet, useAction } from "../ui";
@@ -15,7 +16,11 @@ type Unit = {
 };
 type Directory = { Version: number; Units: Unit[] };
 const dimensions = ["GPUs", "RPS", "InFlight"] as const;
-const names = { GPUs: "GPU 张数", RPS: "授权 RPS", InFlight: "授权并发" };
+const names = localizedLabels({
+  GPUs: "GPU 张数",
+  RPS: "授权 RPS",
+  InFlight: "授权并发",
+});
 const pattern = "[a-z0-9][a-z0-9\\-]{0,62}";
 function Editor({
   d,
@@ -32,7 +37,7 @@ function Editor({
   const last = useRef({ hash: "", id: "" });
   const root = unit ? !unit.Parent : !d.Units.length;
   return (
-    <Sheet title={unit ? "编辑单元" : "新增单元"} close={close}>
+    <Sheet title={unit ? tr("编辑单元") : tr("新增单元")} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -61,7 +66,7 @@ function Editor({
       >
         <div className="formGrid">
           <label>
-            单元标识
+            {tr("单元标识")}
             <input
               name="id"
               required
@@ -71,7 +76,7 @@ function Editor({
             />
           </label>
           <label>
-            单元名称
+            {tr("单元名称")}
             <input
               name="name"
               required
@@ -84,7 +89,7 @@ function Editor({
           <>
             <div className="formGrid">
               <label>
-                上级组织
+                {tr("上级组织")}
                 <select name="parent" defaultValue={unit?.Parent} required>
                   {d.Units.filter((v) => !v.Owner && v.ID !== unit?.ID).map(
                     (v) => (
@@ -96,18 +101,20 @@ function Editor({
                 </select>
               </label>
               <label>
-                初始管理员
+                {tr("初始管理员")}
                 <input
                   name="owner"
                   pattern={pattern}
                   readOnly={!!unit}
                   defaultValue={unit?.Owner}
-                  placeholder="留空创建子组织"
+                  placeholder={tr("留空创建子组织")}
                 />
               </label>
             </div>
             <small>
-              填写初始管理员会启用同标识项目的成员限制。后续成员由项目管理员维护。
+              {tr(
+                "填写初始管理员会启用同标识项目的成员限制。后续成员由项目管理员维护。",
+              )}
             </small>
           </>
         )}
@@ -126,11 +133,11 @@ function Editor({
             </label>
           ))}
         </div>
-        <small>子级额度之和不得超过上级。已占用的额度须先回收。</small>
+        <small>{tr("子级额度之和不得超过上级。已占用的额度须先回收。")}</small>
         {error}
         <footer>
           <button className="primary" disabled={busy}>
-            保存单元
+            {tr("保存单元")}
           </button>
         </footer>
       </form>
@@ -147,11 +154,11 @@ export default function Organization({ o }: Context) {
   const [editing, edit] = useState<{ d: Directory; unit?: Unit }>();
   if (error || !d)
     return (
-      <Panel title="组织目录">
+      <Panel title={tr("组织目录")}>
         <p className="insPad">
           {error
-            ? "只有当前租户配置的目录管理员可以查看和分配额度。" + error
-            : "正在读取组织目录…"}
+            ? tr("只有当前租户配置的目录管理员可以查看和分配额度。") + error
+            : tr("正在读取组织目录…")}
         </p>
       </Panel>
     );
@@ -162,13 +169,13 @@ export default function Organization({ o }: Context) {
       <tr key={v.ID}>
         <td style={{ paddingLeft: 18 + depth * 18 }}>{v.Name}</td>
         <td>{v.ID}</td>
-        <td>{v.Owner ? "项目" : "组织"}</td>
+        <td>{v.Owner ? tr("项目") : tr("组织")}</td>
         <td>{v.Owner || "—"}</td>
         {dimensions.map((k) => (
           <td key={k}>{v.Quota[k]}</td>
         ))}
         <td>
-          <button onClick={() => edit({ d: d!, unit: v })}>编辑</button>
+          <button onClick={() => edit({ d: d!, unit: v })}>{tr("编辑")}</button>
         </td>
       </tr>,
       rows(v.ID, depth + 1),
@@ -178,21 +185,21 @@ export default function Organization({ o }: Context) {
     <div className="insight">
       <Summary
         items={[
-          ["租户", o.User.Tenant, "目录版本 " + d.Version],
+          [tr("租户"), o.User.Tenant, tr("目录版本 ") + d.Version],
           ...dimensions.map((k): [string, string, string] => [
             names[k],
             root ? String(root.Quota[k]) : "—",
-            "一级已分配 " + children.reduce((n, v) => n + v.Quota[k], 0),
+            tr("一级已分配 ") + children.reduce((n, v) => n + v.Quota[k], 0),
           ]),
         ]}
       />
       <Panel
-        title="组织目录"
+        title={tr("组织目录")}
         action={
           <div className="insRow">
-            <DownloadJSON title="导出目录" data={d} name="organization" />
+            <DownloadJSON title={tr("导出目录")} data={d} name="organization" />
             <button className="primary" onClick={() => edit({ d })}>
-              新增单元
+              {tr("新增单元")}
             </button>
           </div>
         }
@@ -200,19 +207,21 @@ export default function Organization({ o }: Context) {
         {root ? (
           <Rows
             headers={[
-              "名称",
-              "标识",
-              "类型",
-              "初始管理员",
+              tr("名称"),
+              tr("标识"),
+              tr("类型"),
+              tr("初始管理员"),
               ...dimensions.map((k) => names[k]),
-              "操作",
+              tr("操作"),
             ]}
           >
             {rows("", 0)}
           </Rows>
         ) : (
           <p className="insPad">
-            先为租户设置根组织和总额度，再向子组织或项目分配。仅管理已入册的项目。
+            {tr(
+              "先为租户设置根组织和总额度，再向子组织或项目分配。仅管理已入册的项目。",
+            )}
           </p>
         )}
       </Panel>

@@ -1,3 +1,4 @@
+import { tr, locale } from "./i18n";
 import { ReactNode, useState } from "react";
 import { fmt } from "./api";
 
@@ -27,12 +28,12 @@ export function PagedList<T>({
   return (
     <>
       {(always || rows.length > size || filter) && (
-        <div className="listPages" role="group" aria-label={label + "分页"}>
+        <div className="listPages" role="group" aria-label={label + tr("分页")}>
           {search && (
             <input
               type="search"
-              aria-label={"筛选" + label}
-              placeholder={"筛选" + label}
+              aria-label={tr("筛选") + label}
+              placeholder={tr("筛选") + label}
               value={filter}
               onChange={(e) => {
                 setFilter(e.target.value);
@@ -55,15 +56,15 @@ export function PagedList<T>({
             <>
               {(
                 [
-                  ["首页", 0],
-                  ["上一页", page - 1],
-                  ["下一页", page + 1],
-                  ["末页", last],
+                  [tr("首页"), 0],
+                  [tr("上一页"), page - 1],
+                  [tr("下一页"), page + 1],
+                  [tr("末页"), last],
                 ] as const
               ).map(([name, target]) => (
                 <button
                   key={name}
-                  aria-label={label + name}
+                  aria-label={label + (locale === "en" ? " " : "") + name}
                   type="button"
                   disabled={target < 0 || target > last || target === page}
                   onClick={() => select(target)}

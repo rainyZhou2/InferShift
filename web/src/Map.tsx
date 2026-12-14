@@ -1,3 +1,4 @@
+import { tr, displayName } from "./i18n";
 import { useMemo, useRef, useState } from "react";
 import { feature } from "topojson-client";
 import countries from "world-atlas/countries-110m.json";
@@ -100,27 +101,27 @@ export function World(ctx: Context & { full?: boolean }) {
   return (
     <Panel
       className={"mapPanel " + (full ? "full" : "")}
-      title="全球资源拓扑"
+      title={tr("全球资源拓扑")}
       action={
         <div className="flex">
           <div className="legend">
             <span>
               <i />
-              正常
+              {tr("正常")}
             </span>
             <span>
               <i className="amber" />
-              告警
+              {tr("告警")}
             </span>
             <span>
               <i className="off" />
-              离线
+              {tr("离线")}
             </span>
           </div>
           {!full && (
             <button
               className="icon"
-              aria-label="展开拓扑"
+              aria-label={tr("展开拓扑")}
               onClick={() => ctx.go("topology")}
             >
               <Maximize2 size={16} />
@@ -186,6 +187,8 @@ export function World(ctx: Context & { full?: boolean }) {
           {nodes.map((c) => {
             const { x, y } = project(c),
               s = status(c, o);
+            const name = displayName(o, c) ?? c.ID;
+            const labelSpace = name.length > 5 ? 145 : 105;
             let offset = x > 800 ? -1 : 1;
             if (
               !dense &&
@@ -193,7 +196,7 @@ export function World(ctx: Context & { full?: boolean }) {
                 (v) =>
                   v !== c &&
                   project(v).x > x &&
-                  project(v).x - x < 105 &&
+                  project(v).x - x < labelSpace &&
                   Math.abs(project(v).y - y) < 34,
               )
             )
@@ -213,7 +216,7 @@ export function World(ctx: Context & { full?: boolean }) {
               <button
                 className={"pin " + s + (offset < 0 ? " left" : "")}
                 key={c.ID}
-                aria-label={c.Name}
+                aria-label={name}
                 style={{
                   left: x / 9 + "%",
                   top: (y / height) * 100 + "%",
@@ -227,26 +230,27 @@ export function World(ctx: Context & { full?: boolean }) {
               >
                 <i />
                 {(!dense || hover === c.ID) && (
-                  <b style={{ marginTop: yy * 0.8 }}>{c.Name}</b>
+                  <b style={{ marginTop: yy * 0.8 }}>{name}</b>
                 )}
               </button>
             );
           })}
         </div>
         <div className="zoom">
-          <button aria-label="放大" onClick={() => scale(zoom + 0.35)}>
+          <button aria-label={tr("放大")} onClick={() => scale(zoom + 0.35)}>
             <Plus />
           </button>
-          <button aria-label="缩小" onClick={() => scale(zoom - 0.35)}>
+          <button aria-label={tr("缩小")} onClick={() => scale(zoom - 0.35)}>
             <Minus />
           </button>
-          <button aria-label="复位" onClick={() => scale(1)}>
+          <button aria-label={tr("复位")} onClick={() => scale(1)}>
             <LocateFixed />
           </button>
         </div>
         {dense && !visible && (
           <div className="mapInfo">
-            {fmt(nodes.length)} 个集群 · 悬停或聚焦查看名称与链路
+            {fmt(nodes.length)}
+            {tr(" 个集群 · 悬停或聚焦查看名称与链路")}
           </div>
         )}
         {visible && (

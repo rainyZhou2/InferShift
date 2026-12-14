@@ -19,6 +19,7 @@ const browser = await chromium.launch({
 });
 try {
   const context = await browser.newContext({
+    locale: "zh-CN",
     ignoreHTTPSErrors: true,
     clientCertificates: [
       {

@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useState } from "react";
 import { Summary, fmt, request } from "../api";
 import { Panel, useAction } from "../ui";
@@ -31,16 +32,17 @@ export function CandidatePicker({
   return (
     <details className="insFields">
       <summary>
-        绑定候选计划回放{value ? " · " + value.PlanID.slice(0, 12) : ""}
+        {tr("绑定候选计划回放")}
+        {value ? " · " + value.PlanID.slice(0, 12) : ""}
       </summary>
       <div className="formGrid">
         <label>
-          计划请求 ID
+          {tr("计划请求 ID")}
           <input
             list="candidate-options"
             value={pending}
             disabled={busy}
-            placeholder="输入或选取原评估请求 ID"
+            placeholder={tr("输入或选取原评估请求 ID")}
             onChange={(e) => {
               setPending(e.target.value.trim());
               choose(undefined);
@@ -68,12 +70,12 @@ export function CandidatePicker({
                   "insights/candidates/" + pending,
                 );
                 if (data.RequestID !== pending || !data.Classes.length)
-                  throw Error("该计划没有可回放的业务类");
+                  throw Error(tr("该计划没有可回放的业务类"));
                 choose(data);
               })
             }
           >
-            读取候选
+            {tr("读取候选")}
           </button>
           {pending && (
             <button
@@ -84,14 +86,14 @@ export function CandidatePicker({
                 choose(undefined);
               }}
             >
-              取消绑定
+              {tr("取消绑定")}
             </button>
           )}
         </div>
         {value && (
           <>
             <label>
-              传播时延（ms）
+              {tr("传播时延（ms）")}
               <input
                 name="PropagationMS"
                 type="number"
@@ -102,7 +104,7 @@ export function CandidatePicker({
               />
             </label>
             <label>
-              排空确认时延（ms）
+              {tr("排空确认时延（ms）")}
               <input
                 name="DrainMS"
                 type="number"
@@ -119,10 +121,13 @@ export function CandidatePicker({
       {value && (
         <>
           <p>
-            已锁定计划 {value.PlanID}
-            。按原始快照的每个情景分别运行最少在途、全冷和候选限额。可上传其他业务类与受保护请求的同步轨迹。
+            {tr("已锁定计划 ")}
+            {value.PlanID}
+            {tr(
+              "。按原始快照的每个情景分别运行最少在途、全冷和候选限额。可上传其他业务类与受保护请求的同步轨迹。",
+            )}
           </p>
-          <small>决策摘要</small>
+          <small>{tr("决策摘要")}</small>
           <code>{value.Digest}</code>
         </>
       )}
@@ -182,7 +187,7 @@ export type Validation = {
   } | null;
   Stages: Stage[];
 };
-const labels: Record<string, string> = {
+const labels: Record<string, string> = localizedLabels({
   OBSERVED: "轨迹内未见违规",
   UNKNOWN: "证据不足",
   VIOLATION: "发现反例",
@@ -197,7 +202,7 @@ const labels: Record<string, string> = {
   "resource-budget": "资源需求",
   deadline: "截止时间（ms）",
   "retry-limit": "重试次数",
-};
+});
 export function Evidence({
   items,
   plan,
@@ -210,21 +215,25 @@ export function Evidence({
   const first = selected.First;
   return (
     <Panel
-      title="候选计划验证"
-      action={<small>同轨迹对比 · 仅用于离线复核</small>}
+      title={tr("候选计划验证")}
+      action={<small>{tr("同轨迹对比 · 仅用于离线复核")}</small>}
     >
       <div className="insPad">
-        <p>计划 {plan} · 每个情景独立重建共享资源。后续阶段为条件预测。</p>
+        <p>
+          {tr("计划 ")}
+          {plan}
+          {tr(" · 每个情景独立重建共享资源。后续阶段为条件预测。")}
+        </p>
       </div>
       <Rows
         headers={[
-          "情景",
-          "结论",
-          "原策略达标率",
-          "全冷达标率",
-          "候选达标率",
-          "重试",
-          "缺口",
+          tr("情景"),
+          tr("结论"),
+          tr("原策略达标率"),
+          tr("全冷达标率"),
+          tr("候选达标率"),
+          tr("重试"),
+          tr("缺口"),
         ]}
       >
         {items.map((v, i) => (
@@ -239,36 +248,52 @@ export function Evidence({
               <td key={n}>{ratio(run.Good, run.Logical)}</td>
             ))}
             <td>{v.Candidate.Retries}</td>
-            <td>{v.Gaps.map((k) => labels[k] ?? k).join("、") || "—"}</td>
+            <td>{v.Gaps.map((k) => labels[k] ?? k).join(tr("、")) || "—"}</td>
           </tr>
         ))}
       </Rows>
       <div className="insPad">
         <p>
-          <b>{selected.Scenario} · 阶段明细</b>
+          <b>
+            {selected.Scenario}
+            {tr(" · 阶段明细")}
+          </b>
         </p>
         {first && (
           <p className="warning">
-            首个反例 · 第 {first.Sequence} 个请求在 {fmt(first.ArrivalMS)} ms
-            到达，{fmt(first.AtMS)} ms 记录异常。{first.Pool} {first.Resource}{" "}
-            {labels[first.Reason] ?? first.Reason}，实际 {fmt(first.Actual)}
-            ，约束 {fmt(first.Limit)}。
+            {tr("首个反例 · 第 ")}
+            {first.Sequence}
+            {tr(" 个请求在 ")}
+            {fmt(first.ArrivalMS)}
+            {tr(" ms 到达，")}
+            {fmt(first.AtMS)}
+            {tr(" ms 记录异常。")}
+            {first.Pool} {first.Resource} {labels[first.Reason] ?? first.Reason}
+            {tr("，实际 ")}
+            {fmt(first.Actual)}
+            {tr("，约束 ")}
+            {fmt(first.Limit)}
+            {tr("。")}
           </p>
         )}
         {selected.Stages.map((s) => (
           <details className="insFields" key={s.OffsetMS}>
             <summary>
               {fmt(s.OffsetMS)} ms ·{" "}
-              {s.Attempts ? "实际启用 " + fmt(s.StartMS) + " ms" : "无接收"} ·{" "}
-              {s.Attempts} 次执行 · {s.Delivered ?? 0} 次交付 · 未分配{" "}
-              {s.UnassignedRPS} RPS
+              {s.Attempts
+                ? tr("实际启用 ") + fmt(s.StartMS) + " ms"
+                : tr("无接收")}{" "}
+              · {s.Attempts}
+              {tr(" 次执行 · ")}
+              {s.Delivered ?? 0}
+              {tr(" 次交付 · 未分配")} {s.UnassignedRPS} RPS
             </summary>
             <Rows
               headers={[
-                "入口 / 资源池",
-                "首试 / 重试限额（RPS）",
-                "首试 / 重试次数",
-                "峰值在途 / 上限",
+                tr("入口 / 资源池"),
+                tr("首试 / 重试限额（RPS）"),
+                tr("首试 / 重试次数"),
+                tr("峰值在途 / 上限"),
               ]}
             >
               {s.Routes.map((r) => (
@@ -289,8 +314,9 @@ export function Evidence({
               ))}
             </Rows>
             <p>
-              最后释放 {s.LastReleaseMS ? fmt(s.LastReleaseMS) + " ms" : "—"} ·
-              回放业务类共享预算
+              {tr("最后释放 ")}
+              {s.LastReleaseMS ? fmt(s.LastReleaseMS) + " ms" : "—"}
+              {tr(" · 回放业务类共享预算")}
             </p>
             <code>
               {Object.entries(s.Charges)

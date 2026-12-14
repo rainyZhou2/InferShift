@@ -1,3 +1,4 @@
+import { tr, displayName } from "../i18n";
 import { useState } from "react";
 import { Context, fmt, when } from "../api";
 import { Empty, Panel } from "../ui";
@@ -43,7 +44,7 @@ export function Metrics({ o }: Context) {
     o,
     c ? "history?cluster=" + c.ID + "&hours=" + hours : "",
   );
-  if (!c) return <Empty>先登记集群并上报心跳</Empty>;
+  if (!c) return <Empty>{tr("先登记集群并上报心跳")}</Empty>;
   const rows = h?.Series ?? [];
   const chart = (fields: [keyof Point, string][], unit: string) => {
     const key = fields[0][0];
@@ -67,30 +68,34 @@ export function Metrics({ o }: Context) {
       <div className="insRow">
         <div className="flex wrap">
           <select
-            aria-label="指标集群"
+            aria-label={tr("指标集群")}
             value={c.ID}
             onChange={(e) => pick(e.target.value)}
           >
             {o.Clusters.map((v) => (
               <option key={v.ID} value={v.ID}>
-                {v.Name} · {v.Pool}
+                {displayName(o, v)} · {v.Pool}
               </option>
             ))}
           </select>
           <Range
-            label="历史范围"
+            label={tr("历史范围")}
             value={hours}
             select={set}
             options={[
-              [1, "近 1 小时"],
-              [6, "近 6 小时"],
-              [24, "近 24 小时"],
-              [168, "近 7 天"],
+              [1, tr("近 1 小时")],
+              [6, tr("近 6 小时")],
+              [24, tr("近 24 小时")],
+              [168, tr("近 7 天")],
             ]}
           />
         </div>
         {h && (
-          <DownloadJSON data={h} name={c.ID + "-metrics"} title="导出归档" />
+          <DownloadJSON
+            data={h}
+            name={c.ID + "-metrics"}
+            title={tr("导出归档")}
+          />
         )}
       </div>
       {status}
@@ -99,32 +104,38 @@ export function Metrics({ o }: Context) {
           <Summary
             items={[
               [
-                "采样点",
+                tr("采样点"),
                 fmt(h.Count),
-                h.StepSec === 60 ? "按分钟聚合" : "按小时聚合",
+                h.StepSec === 60 ? tr("按分钟聚合") : tr("按小时聚合"),
               ],
               [
-                "时延达标窗口",
+                tr("时延达标窗口"),
                 ratio(h.Good, h.Eligible),
-                `${fmt(h.Good)} / ${fmt(h.Eligible)} · 缺测 ${fmt(h.MissingLatency)} · 单 Token ${fmt(h.SingleToken)}`,
+                `${fmt(h.Good)} / ${fmt(h.Eligible)}${tr(" · 缺测 ")}${fmt(h.MissingLatency)}${tr(" · 单 Token ")}${fmt(h.SingleToken)}`,
               ],
               [
-                "峰值吞吐",
+                tr("峰值吞吐"),
                 rows.length ? fmt(Math.max(...rows.map((p) => p.RPS))) : "—",
-                "聚合均值 · RPS",
+                tr("聚合均值 · RPS"),
               ],
               [
-                "时间桶覆盖率",
+                tr("时间桶覆盖率"),
                 ratio(rows.length, (hours * 3600) / h.StepSec),
-                fmt(rows.length) + " 个有观测的时间桶",
+                fmt(rows.length) + tr(" 个有观测的时间桶"),
               ],
             ]}
           />
           <div className="insGrid">
-            <Panel title="时延与吞吐" action={<small>逻辑请求 / 秒</small>}>
+            <Panel
+              title={tr("时延与吞吐")}
+              action={<small>{tr("逻辑请求 / 秒")}</small>}
+            >
               {chart([["RPS", "RPS"]], "")}
             </Panel>
-            <Panel title="GPU 与 KV" action={<small>窗口均值</small>}>
+            <Panel
+              title={tr("GPU 与 KV")}
+              action={<small>{tr("窗口均值")}</small>}
+            >
               {chart(
                 [
                   ["Util", "GPU"],
@@ -133,28 +144,37 @@ export function Metrics({ o }: Context) {
                 "%",
               )}
             </Panel>
-            <Panel title="首 Token 时延" action={<small>窗口最高 P99</small>}>
+            <Panel
+              title={tr("首 Token 时延")}
+              action={<small>{tr("窗口最高 P99")}</small>}
+            >
               {chart([["TTFT", "TTFT"]], " ms")}
             </Panel>
-            <Panel title="逐 Token 时延" action={<small>窗口最高 P99</small>}>
+            <Panel
+              title={tr("逐 Token 时延")}
+              action={<small>{tr("窗口最高 P99")}</small>}
+            >
               {chart([["TPOT", "TPOT"]], " ms")}
             </Panel>
           </div>
-          <Panel title="归档明细" action={<small>最近 60 个时间桶</small>}>
+          <Panel
+            title={tr("归档明细")}
+            action={<small>{tr("最近 60 个时间桶")}</small>}
+          >
             <div className="insTable">
               <Rows
                 headers={[
-                  "时间",
-                  "样本数",
-                  "GPU 数",
-                  "利用率",
+                  tr("时间"),
+                  tr("样本数"),
+                  tr("GPU 数"),
+                  tr("利用率"),
                   "KV",
                   "RPS",
-                  "在途",
+                  tr("在途"),
                   "TTFT",
                   "TPOT",
-                  "缺测 / 单 Token",
-                  "达标窗口",
+                  tr("缺测 / 单 Token"),
+                  tr("达标窗口"),
                 ]}
               >
                 {rows
@@ -174,7 +194,7 @@ export function Metrics({ o }: Context) {
                         {p.TPOT
                           ? p.TPOT + " ms"
                           : p.SingleToken && p.SingleToken === p.Eligible
-                            ? "不适用"
+                            ? tr("不适用")
                             : "—"}
                       </td>
                       <td>
@@ -187,10 +207,9 @@ export function Metrics({ o }: Context) {
             </div>
             <div className="insPad">
               <p className="note">
-                分母为有流量且未排空的窗口。健康且适用时延达标才计入分子。单
-                Token 窗口只检查首
-                Token。缺测不计达标，缺失时间桶留空。Prometheus
-                可携带同一作用域的身份抓取 /v1/insights/export。
+                {tr(
+                  "分母为有流量且未排空的窗口。健康且适用时延达标才计入分子。单 Token 窗口只检查首 Token。缺测不计达标，缺失时间桶留空。Prometheus 可携带同一作用域的身份抓取 /v1/insights/export。",
+                )}
               </p>
             </div>
           </Panel>

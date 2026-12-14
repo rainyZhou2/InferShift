@@ -1,3 +1,4 @@
+import { tr, localizedLabels } from "../i18n";
 import { useEffect, useState, useMemo } from "react";
 import { PagedList } from "../PagedList";
 import { isDigest, Limit, routeName } from "./atomic";
@@ -77,7 +78,7 @@ function useReadback<T>(path: string, refresh: number) {
       } catch (e) {
         if (live) {
           set(undefined);
-          fail(e instanceof Error ? e.message : "无法核实读回结果");
+          fail(e instanceof Error ? e.message : tr("无法核实读回结果"));
         }
       } finally {
         if (live && refresh > 0) timer = window.setTimeout(read, refresh);
@@ -108,20 +109,24 @@ export function Shares({
     0,
   );
   if (error) return <p role="alert">{error}</p>;
-  if (!data) return <p>读取份额…</p>;
+  if (!data) return <p>{tr("读取份额…")}</p>;
   if (data.Partition !== partition)
-    return <p role="alert">分区版本已变更，请刷新</p>;
+    return <p role="alert">{tr("分区版本已变更，请刷新")}</p>;
   return (
     <section>
       <h3>
-        {data.Resource} · {data.Cell} · 第 {data.Epoch} 代
+        {data.Resource} · {data.Cell}
+        {tr(" · 第 {epoch} 代").replace("{epoch}", String(data.Epoch))}
       </h3>
       <p>
-        总额 {fmt(data.Total)} · 本库份额 {fmt(data.Share)} · 已占用{" "}
-        {fmt(data.Used)}
+        {tr("总额 ")}
+        {fmt(data.Total)}
+        {tr(" · 本库份额 ")}
+        {fmt(data.Share)}
+        {tr(" · 已占用")} {fmt(data.Used)}
       </p>
       <p className="muted">
-        本库记录仅能确认当地扣减或入账。对端入账以联合恢复报告为准。
+        {tr("本库记录仅能确认当地扣减或入账。对端入账以联合恢复报告为准。")}
       </p>
       <code>{data.Partition}</code>
       {!!data.Entries.length ? (
@@ -129,11 +134,16 @@ export function Shares({
           <table>
             <thead>
               <tr>
-                {["调拨单", "来源", "去向", "数量", "本库处理", "批次摘要"].map(
-                  (v) => (
-                    <th key={v}>{v}</th>
-                  ),
-                )}
+                {[
+                  tr("调拨单"),
+                  tr("来源"),
+                  tr("去向"),
+                  tr("数量"),
+                  tr("本库处理"),
+                  tr("批次摘要"),
+                ].map((v) => (
+                  <th key={v}>{v}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -143,33 +153,37 @@ export function Shares({
                   <td>{v.From}</td>
                   <td>{v.To}</td>
                   <td>{fmt(v.Units)}</td>
-                  <td>{v.Direction === "DEBIT" ? "已扣减" : "已入账"}</td>
-                  <td>{v.Batch || "单项"}</td>
+                  <td>
+                    {v.Direction === "DEBIT" ? tr("已扣减") : tr("已入账")}
+                  </td>
+                  <td>{v.Batch || tr("单项")}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       ) : (
-        <p>没有调拨记录</p>
+        <p>{tr("没有调拨记录")}</p>
       )}
-      {after && <button onClick={() => page("")}>返回首页</button>}
-      {data.Next && <button onClick={() => page(data.Next)}>下一页</button>}
+      {after && <button onClick={() => page("")}>{tr("返回首页")}</button>}
+      {data.Next && (
+        <button onClick={() => page(data.Next)}>{tr("下一页")}</button>
+      )}
       <button onClick={() => saveJSON(data, "shares-" + name + ".json")}>
-        导出本页
+        {tr("导出本页")}
       </button>
     </section>
   );
 }
 
-const statuses: Record<string, string> = {
+const statuses: Record<string, string> = localizedLabels({
   LEASED: "租约有效",
   PENDING: "等待读回",
   UNCONFIRMED: "待核实",
   DRAINING: "排空中",
   DRAINED: "已排空",
   FROZEN: "已冻结",
-};
+});
 function receiptStatus(status: string, active: boolean) {
   if (status === "LEASED" && !active) return statuses.UNCONFIRMED;
   return statuses[status] ?? status;
@@ -222,16 +236,17 @@ function ShardDetails({
   return (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <b>{shard.Ingress}</b> · {shard.Routes.length} 条路径 ·{" "}
-        {[...new Set(shard.Routes.map(routeStatus))].join("、")}
+        <b>{shard.Ingress}</b> · {shard.Routes.length}
+        {tr(" 条路径 ·")}{" "}
+        {[...new Set(shard.Routes.map(routeStatus))].join(tr("、"))}
       </summary>
       {open && (
         <>
-          <small>分片摘要</small>
+          <small>{tr("分片摘要")}</small>
           <code>{shard.Digest}</code>
-          <small>路径与读回状态</small>
+          <small>{tr("路径与读回状态")}</small>
           <PagedList
-            label="分片路径"
+            label={tr("分片路径")}
             rows={shard.Routes}
             search={(route, q) =>
               route.includes(q) || routeStatus(route).includes(q)
@@ -246,8 +261,8 @@ function ShardDetails({
               ))
             }
           </PagedList>
-          <small>各资源占用</small>
-          <Charges label="分片资源" amounts={shard.Charges} />
+          <small>{tr("各资源占用")}</small>
+          <Charges label={tr("分片资源")} amounts={shard.Charges} />
         </>
       )}
     </details>
@@ -273,16 +288,20 @@ function AtomicPlan({
   );
   function routeStatus(route: string) {
     const value = routes.get(route);
-    return value ? receiptStatus(value, active) : "暂无回执";
+    return value ? receiptStatus(value, active) : tr("暂无回执");
   }
   return (
-    <section className="atomicPlan" aria-label="跨分片原子授权">
-      <h3>跨分片原子授权 · 整组摘要</h3>
+    <section className="atomicPlan" aria-label={tr("跨分片原子授权")}>
+      <h3>{tr("跨分片原子授权 · 整组摘要")}</h3>
       <code>{atomicDigest}</code>
       {!current ? (
-        <p className="error">无法核实整组许可，请检查回执与计划摘要。</p>
+        <p className="error">
+          {tr("无法核实整组许可，请检查回执与计划摘要。")}
+        </p>
       ) : current.State === "HOLD" ? (
-        <p className="error">整组冻结，未决占用保留。请核对各入口回执。</p>
+        <p className="error">
+          {tr("整组冻结，未决占用保留。请核对各入口回执。")}
+        </p>
       ) : (
         <p
           className={
@@ -291,25 +310,29 @@ function AtomicPlan({
               : "note"
           }
         >
-          计划状态 {stateText[current.State] ?? current.State} ·{" "}
+          {tr("计划状态 ")}
+          {stateText[current.State] ?? current.State} ·{" "}
           {active && current.PermitUntil
-            ? "整组许可有效至 " + when(current.PermitUntil)
-            : "未确认有效的整组许可"}
+            ? tr("整组许可有效至 ") + when(current.PermitUntil)
+            : tr("未确认有效的整组许可")}
         </p>
       )}
       {current && (current.IssuanceAudit || current.PermitAudit) && (
         <details>
-          <summary>签发与许可审计</summary>
+          <summary>{tr("签发与许可审计")}</summary>
           {current.IssuanceAudit && (
             <p>
-              授权签发 · {when(current.IssuanceAudit.Time)}
+              {tr("授权签发 · ")}
+              {when(current.IssuanceAudit.Time)}
               <br />
               <code>{current.IssuanceAudit.Evidence}</code>
             </p>
           )}
           {current.PermitAudit && (
             <p>
-              {current.PermitAudit.Action === "renew" ? "许可续期" : "首次发布"}{" "}
+              {current.PermitAudit.Action === "renew"
+                ? tr("许可续期")
+                : tr("首次发布")}{" "}
               · {when(current.PermitAudit.Time)}
               <br />
               <code>{current.PermitAudit.Evidence}</code>
@@ -320,17 +343,22 @@ function AtomicPlan({
       {shards && limits && (
         <>
           <b>
-            {fmt(shards.length)} 个入口 · {fmt(limits.length)} 条路径 ·{" "}
-            {fmt(poolCount)} 个资源池
+            {fmt(shards.length)}
+            {tr(" 个入口 · ")}
+            {fmt(limits.length)}
+            {tr(" 条路径 ·")} {fmt(poolCount)}
+            {tr(" 个资源池")}
           </b>
           {charges && (
             <details onToggle={(e) => expand(e.currentTarget.open)}>
-              <summary>整组资源占用</summary>
-              {showCharges && <Charges label="整组资源" amounts={charges} />}
+              <summary>{tr("整组资源占用")}</summary>
+              {showCharges && (
+                <Charges label={tr("整组资源")} amounts={charges} />
+              )}
             </details>
           )}
           <PagedList
-            label="分片"
+            label={tr("分片")}
             rows={shards}
             size={8}
             search={(shard, q) =>
@@ -450,8 +478,10 @@ export function Tickets(props: TicketProps) {
         <AtomicPlan {...props} execution={current} active={active} />
       )}
       {error && <p role="alert">{error}</p>}
-      {!error && !data && <p>读取网关票据…</p>}
-      {data && !current && <p role="alert">回执数据不完整或与计划不一致。</p>}
+      {!error && !data && <p>{tr("读取网关票据…")}</p>}
+      {data && !current && (
+        <p role="alert">{tr("回执数据不完整或与计划不一致。")}</p>
+      )}
       {current && <Receipts id={id} data={current} active={active} />}
     </>
   );
@@ -469,21 +499,25 @@ function Receipts({
   return (
     <details open>
       <summary>
-        入口票据 · {data.Reserved ? "保留额度" : "无当前预留"} · {data.Windows}{" "}
-        个验收窗口
+        {tr("入口票据 · ")}
+        {data.Reserved ? tr("保留额度") : tr("无当前预留")} · {data.Windows}{" "}
+        {tr("个验收窗口")}
       </summary>
       {data.Group && (
         <p>
-          整组提交凭据 <code>{data.Group}</code>
+          {tr("整组提交凭据 ")}
+          <code>{data.Group}</code>
         </p>
       )}
       <p className="muted">
-        {data.ObservedAt ? "最近读回 " + when(data.ObservedAt) : "暂无入口回执"}{" "}
-        · 每 3 秒刷新。计数按本计划累计，包含重试。
+        {data.ObservedAt
+          ? tr("最近读回 ") + when(data.ObservedAt)
+          : tr("暂无入口回执")}{" "}
+        {tr("· 每 3 秒刷新。计数按本计划累计，包含重试。")}
       </p>
       {data.Entries.length > 0 && (
         <PagedList
-          label="入口回执"
+          label={tr("入口回执")}
           rows={data.Entries}
           search={(r, q) =>
             [r.Route, r.GrantID, r.Status, receiptStatus(r.Status, active)]
@@ -498,16 +532,16 @@ function Receipts({
                 <thead>
                   <tr>
                     {[
-                      "入口与路径",
-                      "授权序号",
-                      "状态",
-                      "指令 RPS",
-                      "读回 RPS",
-                      "已接收",
-                      "执行中",
-                      "已完成",
-                      "已核销",
-                      "租约到期",
+                      tr("入口与路径"),
+                      tr("授权序号"),
+                      tr("状态"),
+                      tr("指令 RPS"),
+                      tr("读回 RPS"),
+                      tr("已接收"),
+                      tr("执行中"),
+                      tr("已完成"),
+                      tr("已核销"),
+                      tr("租约到期"),
                     ].map((v) => (
                       <th key={v}>{v}</th>
                     ))}
@@ -542,7 +576,7 @@ function Receipts({
         </PagedList>
       )}
       <button onClick={() => saveJSON(data, "ingress-" + id)}>
-        导出入口回执
+        {tr("导出入口回执")}
       </button>
     </details>
   );

@@ -814,8 +814,39 @@ input:focus,
 select:focus {
   outline: 2px solid #3075ff55;
 }
-input[type="file"] {
-  max-width: 100%;
+.jsonFile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid #dce3ee;
+  border-radius: 8px;
+  background: white;
+}
+.jsonFile input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.jsonFile:focus-within {
+  outline: 2px solid #3075ff55;
+}
+.jsonFile span:first-of-type {
+  flex: none;
+  border-radius: 5px;
+  color: var(--blue);
+  background: #eff5ff;
+  padding: 4px 8px;
+}
+.jsonFile span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 label {
   display: flex;
@@ -1439,4 +1470,53 @@ code {
 .domainSelect select,
 .dependencies .listPages {
   width: 100%;
+}
+
+.language {
+  color: #385476;
+  min-height: 32px;
+  padding: 5px 9px;
+  gap: 6px;
+  flex-shrink: 0;
+}
+html:lang(en) aside nav button {
+  font-size: 13px;
+  gap: 9px;
+}
+html:lang(en) :is(.panel > header, .heading, .refresh, .tabs, footer) {
+  flex-wrap: wrap;
+}
+html:lang(en) :is(.panel, .sheetBody) button:not(.pin, .icon, .cell) {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  .bar .identity {
+    display: none;
+  }
+  .bar .env {
+    max-width: 36vw;
+    overflow: hidden;
+  }
+}
+@media (max-width: 420px) {
+  .bar .env svg {
+    display: none;
+  }
+  .login > div {
+    padding: 20px;
+  }
+  .login .logo {
+    font-size: 20px;
+  }
+}
+@media (min-width: 881px) {
+  html:lang(en) .metric:has(.spark, .distribution) small {
+    max-width: 60%;
+  }
+}
+@media (min-width: 1081px) and (max-width: 1260px) {
+  html:lang(en) aside button {
+    padding-inline: 8px;
+  }
 }

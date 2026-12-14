@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 import { PagedList } from "../PagedList";
 import { useRef, useState } from "react";
 import { Context, request, uuid, when, saveJSON } from "../api";
@@ -58,7 +59,7 @@ export function Topology(ctx: Context) {
           ).data;
       id.current = uuid();
       if (approver && v.Digest !== digest)
-        throw new Error("返回的快照摘要与待审摘要不一致。");
+        throw new Error(tr("返回的快照摘要与待审摘要不一致。"));
       set(v);
     });
   }
@@ -72,7 +73,7 @@ export function Topology(ctx: Context) {
       });
       id.current = uuid();
       setOpen(false);
-      ctx.notify("规划输入已发布");
+      ctx.notify(tr("规划输入已发布"));
       await ctx.refresh();
     });
   }
@@ -84,17 +85,22 @@ export function Topology(ctx: Context) {
           setOpen(true);
         }}
       >
-        拓扑快照
+        {tr("拓扑快照")}
       </button>
       {open && (
-        <Sheet wide title="物理拓扑与容量快照" close={() => setOpen(false)}>
+        <Sheet
+          wide
+          title={tr("物理拓扑与容量快照")}
+          close={() => setOpen(false)}
+        >
           <p className="muted">
-            当前版本 {o.Catalog.Manifest.Revision} ·
-            新版本须经独立审批，有预留时禁止切换。
+            {tr("当前版本 ")}
+            {o.Catalog.Manifest.Revision}
+            {tr(" · 新版本须经独立审批，有预留时禁止切换。")}
           </p>
           {approver && (
             <label>
-              待审快照摘要
+              {tr("待审快照摘要")}
               <input
                 value={digest}
                 onChange={(e) => {
@@ -110,21 +116,22 @@ export function Topology(ctx: Context) {
             }
             onClick={read}
           >
-            {approver ? "读取待审差异" : "生成差异预览"}
+            {approver ? tr("读取待审差异") : tr("生成差异预览")}
           </button>
           {error}
           {preview && (
             <>
               <h3>
-                版本 {preview.Revision} · {preview.Requester} · 水位{" "}
-                {when(preview.AsOf)}
+                {tr("版本 ")}
+                {preview.Revision} · {preview.Requester}
+                {tr(" · 水位")} {when(preview.AsOf)}
               </h3>
               <code>{preview.Digest}</code>
               {(
                 [
-                  ["新增或变更的依赖节点", preview.Added],
-                  ["移除的节点", preview.Removed],
-                  ["停用的资源池", preview.Excluded],
+                  [tr("新增或变更的依赖节点"), preview.Added],
+                  [tr("移除的节点"), preview.Removed],
+                  [tr("停用的资源池"), preview.Excluded],
                 ] as const
               ).map(([label, list]) => (
                 <div key={label}>
@@ -136,12 +143,12 @@ export function Topology(ctx: Context) {
                     rows={list}
                     search={(id, q) => id.includes(q)}
                   >
-                    {(rows) => <p>{rows.join("、") || "无"}</p>}
+                    {(rows) => <p>{rows.join(tr("、")) || tr("无")}</p>}
                   </PagedList>
                 </div>
               ))}
               <PagedList
-                label="采集来源"
+                label={tr("采集来源")}
                 rows={Object.entries(preview.Sources)}
                 search={([id, v], q) => id.includes(q) || v.Cluster.includes(q)}
               >
@@ -150,10 +157,10 @@ export function Topology(ctx: Context) {
                     <table>
                       <thead>
                         <tr>
-                          <th>资源池</th>
-                          <th>集群</th>
-                          <th>代际 / 序号</th>
-                          <th>采集水位</th>
+                          <th>{tr("资源池")}</th>
+                          <th>{tr("集群")}</th>
+                          <th>{tr("代际 / 序号")}</th>
+                          <th>{tr("采集水位")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -172,9 +179,9 @@ export function Topology(ctx: Context) {
                   </div>
                 )}
               </PagedList>
-              <h3>容量 / 保底 / 外部与在途 / 积压</h3>
+              <h3>{tr("容量 / 保底 / 外部与在途 / 积压")}</h3>
               <PagedList
-                label="容量差异"
+                label={tr("容量差异")}
                 rows={preview.Deltas}
                 search={(d, q) =>
                   d.Key.includes(q) || d.After.Kind.toLowerCase().includes(q)
@@ -185,9 +192,9 @@ export function Topology(ctx: Context) {
                     <table>
                       <thead>
                         <tr>
-                          <th>资源</th>
-                          <th>变更前</th>
-                          <th>变更后</th>
+                          <th>{tr("资源")}</th>
+                          <th>{tr("变更前")}</th>
+                          <th>{tr("变更后")}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -209,7 +216,7 @@ export function Topology(ctx: Context) {
                 <button
                   onClick={() => saveJSON(preview, preview.Digest.slice(-12))}
                 >
-                  下载差异
+                  {tr("下载差异")}
                 </button>
                 {approver && (
                   <button
@@ -222,7 +229,7 @@ export function Topology(ctx: Context) {
                     }
                     onClick={() => publish(preview)}
                   >
-                    审批并发布当前摘要
+                    {tr("审批并发布当前摘要")}
                   </button>
                 )}
               </footer>
