@@ -185,10 +185,19 @@ async function missingBinding(page, host) {
       Object.assign(board.Recipes[0], {
         Steps: [{ Kind: "HOLD", When: "ALWAYS", DelaySec: 0 }],
         Plan: "unavailable-plan",
+        CanRequestHold: false,
       });
       await route.fulfill({ response, json: board });
     });
     await isolated.goto(host + "/#workflows");
+    await isolated
+      .getByRole("button", { name: "编辑", exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await isolated.getByRole("button", { name: "申请一次性冻结" }).count(),
+      0,
+    );
     await isolated
       .getByRole("button", { name: "编辑", exact: true })
       .first()
@@ -270,6 +279,34 @@ async function approvalRoles(page, host) {
     assert.equal(posted.body.Version, 2);
     assert.equal(posted.headers["if-match"], '"2"');
     assert.equal(posted.headers["idempotency-key"], posted.body.RequestID);
+    Object.assign(run, {
+      State: "APPROVAL",
+      Protection: {
+        Author: "operator",
+        Generation: 2,
+        RuleVersion: 1,
+        Until: 1200,
+        Decision: run.Digest,
+      },
+      Recipe: {
+        ...recipe,
+        Trigger: "ALARM",
+        Signal: "OFFLINE",
+        Plan: "pilot",
+        Steps: [{ Kind: "HOLD", When: "CRITICAL" }],
+      },
+    });
+    await approval.reload();
+    await approval.getByRole("button", { name: "执行详情" }).click();
+    assert.equal(await approve.count(), 0);
+    const confirmHold = approval.getByRole("button", {
+      name: "批准一次性冻结",
+    });
+    await confirmHold.click();
+    await confirmHold.waitFor({ state: "hidden" });
+    assert.equal(posted.body.Action, "APPROVE_HOLD");
+    assert.equal(posted.body.Digest, run.Digest);
+    assert.equal(posted.body.Version, 3);
   } finally {
     await approval.close();
   }

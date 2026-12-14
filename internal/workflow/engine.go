@@ -141,7 +141,7 @@ func process(ctx context.Context, s *control.Service, e *Execution) error {
 			e.observed = &c
 		}
 	}
-	if !matches(c, step.When, now) {
+	if e.Protection == nil && !matches(c, step.When, now) {
 		if e.State == "AUTHORIZED" {
 			return model.Fail(409, "condition-changed")
 		}
@@ -185,6 +185,21 @@ func process(ctx context.Context, s *control.Service, e *Execution) error {
 		version = p.Version
 	}
 	digest := model.Hash([]any{e.ID, e.Recipe, e.Index, version, c.Generation, p.Decision.Proof})
+	var alarm string
+	if arm := e.Protection; arm != nil {
+		if !s.Guarded || !s.StrictObservations {
+			return model.Fail(409, "guard-disabled")
+		}
+		if e.State != "AUTHORIZED" || step.Kind != "HOLD" || e.TargetVersion != version || p.State != "COMMITTED" || model.Hash(p.Decision) != arm.Decision || c.Generation != arm.Generation || c.RuleVersion != arm.RuleVersion || c.State != "ACTIVE" || c.Pool != record.Pool || now >= arm.Until || now >= e.ApprovedUntil || e.holdDigest() != e.Digest {
+			return model.Fail(409, "approval-expired")
+		}
+		digest = e.Digest
+		alarm = e.holdSignal(c, now)
+		if alarm == "" {
+			e.Due = min(now+5, e.ApprovedUntil)
+			return nil
+		}
+	}
 	if e.State == "RUNNING" {
 		e.State = "APPROVAL"
 		e.Due = min(now+900, e.Deadline)
@@ -226,6 +241,11 @@ func process(ctx context.Context, s *control.Service, e *Execution) error {
 		}
 		if c.Generation != target.Generation || !matches(target, step.When, s.Now().Unix()) {
 			return model.Fail(409, "condition-changed")
+		}
+		if e.Protection != nil {
+			if err := e.claimAlarm(tx, target, alarm, s.Now().Unix()); err != nil {
+				return err
+			}
 		}
 		var submitted bool
 		if err := tx.Read(marker, &submitted); err == nil {

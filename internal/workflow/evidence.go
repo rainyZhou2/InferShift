@@ -65,6 +65,13 @@ func (e *Execution) submitted(ctx context.Context, s *control.Service, now int64
 	e.committed = true
 	r := e.stepRecord()
 	if r.planAction() {
+		if e.Protection != nil {
+			alarm, err := store.Get[string](ctx, s.DB, "flow-alarm/"+platform.Domain(e.Owner)+r.RequestID)
+			if err != nil {
+				return err
+			}
+			e.Protection.AlarmID = alarm
+		}
 		op, err := s.TransitionResult(ctx, e.Owner, r.RequestID)
 		if err != nil {
 			return err

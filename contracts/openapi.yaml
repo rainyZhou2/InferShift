@@ -1759,6 +1759,7 @@ components:
             type: string
             enum:
             - START
+            - ARM_HOLD
             - CANCEL
           ID:
             type: string
@@ -1782,6 +1783,7 @@ components:
             type: string
             enum:
             - APPROVE
+            - APPROVE_HOLD
           ID:
             type: string
             pattern: ^[a-z0-9][a-z0-9-]{0,62}$
@@ -1852,6 +1854,18 @@ components:
     FlowExecution:
       type: object
       properties:
+        Protection:
+          type: object
+          additionalProperties: false
+          description: One critical alarm may freeze this exact committed plan before Until. An independent APPROVE_HOLD is required.
+          required: [Generation, RuleVersion, Until, Decision, Author]
+          properties:
+            Generation: {type: integer, minimum: 1}
+            RuleVersion: {type: integer, minimum: 0}
+            Until: {type: integer, minimum: 1}
+            Decision: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+            Author: {type: string}
+            AlarmID: {type: string}
         ID:
           type: string
           pattern: ^[a-z0-9][a-z0-9-]{0,62}$
@@ -1995,6 +2009,9 @@ components:
                 $ref: '#/components/schemas/FlowActor'
               Active:
                 type: string
+              CanRequestHold:
+                type: boolean
+                description: The recipe supports requesting a one-time hold. Plan eligibility is checked at submission.
             required:
             - ID
             - Name

@@ -13,8 +13,12 @@ import (
 	"strings"
 )
 
+type recipeView struct {
+	definition
+	CanRequestHold bool `json:",omitempty"`
+}
 type view struct {
-	Recipes []definition
+	Recipes []recipeView
 	Runs    []Execution
 	Next    string
 }
@@ -22,7 +26,7 @@ type view struct {
 var cursor = regexp.MustCompile("^[0-9]{16}-[a-f0-9]{32}$")
 
 func list(ctx context.Context, s *control.Service, a control.Identity, after, plan string) (view, error) {
-	out := view{Recipes: []definition{}, Runs: []Execution{}}
+	out := view{Recipes: []recipeView{}, Runs: []Execution{}}
 	d := platform.Domain(a)
 	if plan != "" && !model.ID.MatchString(plan) {
 		return out, model.Fail(400, "invalid-plan")
@@ -40,7 +44,8 @@ func list(ctx context.Context, s *control.Service, a control.Identity, after, pl
 	}
 	for _, k := range keys {
 		if plan == "" || rows[k].Plan == plan {
-			out.Recipes = append(out.Recipes, rows[k])
+			r := rows[k]
+			out.Recipes = append(out.Recipes, recipeView{r, s.Guarded && s.StrictObservations && r.Enabled && r.Active == "" && r.protective()})
 		}
 	}
 	prefix := "timeline/" + d

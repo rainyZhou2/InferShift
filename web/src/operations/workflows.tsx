@@ -28,7 +28,11 @@ type Recipe = {
   Enabled: boolean;
   Plan: string;
 };
-type Definition = Recipe & { Owner: { Subject: string }; Active: string };
+type Definition = Recipe & {
+  Owner: { Subject: string };
+  Active: string;
+  CanRequestHold?: boolean;
+};
 type Evidence = {
   Index: number;
   Kind: string;
@@ -49,6 +53,14 @@ type Evidence = {
   Proof: string;
 };
 type Execution = {
+  Protection?: {
+    Author: string;
+    Generation: number;
+    RuleVersion: number;
+    Until: number;
+    Decision: string;
+    AlarmID?: string;
+  };
   Evidence?: Evidence[];
   ID: string;
   Source: string;
@@ -95,6 +107,8 @@ const labels: Record<string, string> = localizedLabels({
   ...kinds,
   ...triggers,
   START: "启动",
+  ARM_HOLD: "申请一次性冻结",
+  APPROVE_HOLD: "批准一次性冻结",
   APPROVAL: "等待审批",
   AUTHORIZED: "已批准",
   STOP: "停止",
@@ -424,7 +438,7 @@ export function Workflows(ctx: Context) {
         },
         item.Version,
       );
-      if (Action === "START") next("");
+      if (Action === "START" || Action === "ARM_HOLD") next("");
       await reload();
       ctx.notify(tr("操作已提交"));
     });
@@ -486,6 +500,16 @@ export function Workflows(ctx: Context) {
                       {operator && (
                         <div className="flex">
                           <button onClick={() => show(r)}>{tr("编辑")}</button>
+                          {r.CanRequestHold && (
+                            <button
+                              disabled={
+                                !r.Enabled || !!r.Active || task.busy || !!error
+                              }
+                              onClick={() => command("ARM_HOLD", r)}
+                            >
+                              {tr("申请一次性冻结")}
+                            </button>
+                          )}
                           <button
                             disabled={!r.Enabled || !!r.Active || task.busy}
                             onClick={() => command("START", r)}
@@ -701,6 +725,29 @@ export function Workflows(ctx: Context) {
                   .join(" / ")}
               </p>
             )}
+            {run.Protection && (
+              <div className="note">
+                <strong>{tr("一次性告警冻结")}</strong>
+                <p>
+                  {tr(
+                    "仅匹配批准后新出现且未确认的指定严重告警。计划、集群或规则版本变化即失效。冻结保留预算，恢复需另行审批。",
+                  )}
+                </p>
+                {run.Recipe.Target} · {metricName[run.Recipe.Signal]} ·{" "}
+                {run.Recipe.Plan} · v{run.TargetVersion} ·{" "}
+                {when(run.Protection.Until)}
+                <p>
+                  {tr("集群代际与规则版本")} {run.Protection.Generation} /{" "}
+                  {run.Protection.RuleVersion} · {run.Protection.Author}
+                </p>
+                <code>{run.Protection.Decision}</code>
+                {run.Protection.AlarmID && (
+                  <p>
+                    {tr("触发告警")} {run.Protection.AlarmID}
+                  </p>
+                )}
+              </div>
+            )}
             {run.State === "APPROVAL" && (
               <p className="note">
                 {tr("待批准 ")}
@@ -716,23 +763,28 @@ export function Workflows(ctx: Context) {
             )}
             {task.error}
             <footer>
-              {operator && ["RUNNING", "APPROVAL"].includes(run.State) && (
-                <button
-                  disabled={task.busy}
-                  onClick={() => command("CANCEL", run)}
-                >
-                  {tr("取消执行")}
-                </button>
-              )}
+              {operator &&
+                (["RUNNING", "APPROVAL"].includes(run.State) ||
+                  (run.Protection && run.State === "AUTHORIZED")) && (
+                  <button
+                    disabled={task.busy}
+                    onClick={() => command("CANCEL", run)}
+                  >
+                    {tr("取消执行")}
+                  </button>
+                )}
               {ctx.o.User.Role === "approver" &&
                 run.Owner.Subject !== ctx.o.User.Subject &&
+                run.Protection?.Author !== ctx.o.User.Subject &&
                 run.State === "APPROVAL" && (
                   <button
                     className="primary"
                     disabled={task.busy || !!error || ctx.o.Now >= run.Due}
-                    onClick={() => command("APPROVE", run)}
+                    onClick={() =>
+                      command(run.Protection ? "APPROVE_HOLD" : "APPROVE", run)
+                    }
                   >
-                    {tr("批准当前步骤")}
+                    {run.Protection ? tr("批准一次性冻结") : tr("批准当前步骤")}
                   </button>
                 )}
             </footer>

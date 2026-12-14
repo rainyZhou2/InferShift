@@ -37,6 +37,7 @@ type Entry struct {
 	Actor, Action, Result string
 }
 type Execution struct {
+	Protection                                                    *Protection `json:",omitempty"`
 	committed                                                     bool
 	Evidence                                                      []StepEvidence
 	evaluation                                                    *planner.Result
@@ -68,7 +69,7 @@ func (r Recipe) valid() bool {
 	}
 	switch r.Trigger {
 	case "ALARM":
-		if !slices.Contains([]string{"OFFLINE", "UNHEALTHY", "LATENCY_MISSING", "TTFT", "TPOT", "KV", "GPU"}, r.Signal) {
+		if fleet.AlarmLevel(r.Signal) == "" {
 			return false
 		}
 	case "INTERVAL":
@@ -136,13 +137,18 @@ func (e *Execution) save(tx *store.Tx) error {
 	}
 	return nil
 }
-func start(tx *store.Tx, def *definition, a control.Identity, source string, now int64) (string, error) {
+func start(tx *store.Tx, def *definition, a control.Identity, source string, now int64, arm bool) (string, error) {
 	if !def.Enabled || def.Active != "" {
 		return "", model.Fail(409, "workflow-busy")
 	}
 	d := platform.Domain(a)
 	e := Execution{Evidence: []StepEvidence{}, ID: model.NewID(), Recipe: def.Recipe, Source: source, Owner: a, State: "RUNNING", Created: now, Due: now, Deadline: now + 86400}
 	e.record(now, a.Subject, "START", source)
+	if arm {
+		if err := e.arm(tx, *def, now); err != nil {
+			return "", err
+		}
+	}
 	def.Active = e.ID
 	tx.Put("recipes/"+d+def.ID, def)
 	return e.ID, e.save(tx)
@@ -151,7 +157,8 @@ func Change(ctx context.Context, s *control.Service, a control.Identity, c Comma
 	if !model.ID.MatchString(c.RequestID) || c.Action != "SAVE" && !model.ID.MatchString(c.ID) {
 		return "", model.Fail(400, "invalid-id")
 	}
-	if c.Action == "APPROVE" && a.Role != "approver" || c.Action != "APPROVE" && a.Role != "operator" {
+	review := c.Action == "APPROVE" || c.Action == "APPROVE_HOLD"
+	if review && a.Role != "approver" || !review && a.Role != "operator" {
 		return "", model.Fail(403, "forbidden")
 	}
 	d := platform.Domain(a)
@@ -228,7 +235,10 @@ func Change(ctx context.Context, s *control.Service, a control.Identity, c Comma
 				}
 				tx.Put("schedule/"+key, due)
 			}
-		case "START":
+		case "START", "ARM_HOLD":
+			if c.Action == "ARM_HOLD" && (!s.Guarded || !s.StrictObservations) {
+				return model.Fail(409, "guard-disabled")
+			}
 			var def definition
 			if err := tx.Read("recipes/"+d+id, &def); err != nil {
 				return err
@@ -237,11 +247,11 @@ func Change(ctx context.Context, s *control.Service, a control.Identity, c Comma
 				return model.Fail(412, "stale-version")
 			}
 			var err error
-			id, err = start(tx, &def, a, "MANUAL", now)
+			id, err = start(tx, &def, a, "MANUAL", now, c.Action == "ARM_HOLD")
 			if err != nil {
 				return err
 			}
-		case "APPROVE", "CANCEL":
+		case "APPROVE", "APPROVE_HOLD", "CANCEL":
 			var e Execution
 			if err := tx.Read("runs/"+d+id, &e); err != nil {
 				return err
@@ -249,8 +259,11 @@ func Change(ctx context.Context, s *control.Service, a control.Identity, c Comma
 			if e.Version != c.Version {
 				return model.Fail(412, "stale-version")
 			}
-			if c.Action == "APPROVE" {
-				if a.Subject == e.Owner.Subject {
+			if review {
+				if (e.Protection != nil) != (c.Action == "APPROVE_HOLD") {
+					return model.Fail(409, "wrong-approval-type")
+				}
+				if a.Subject == e.Owner.Subject || e.Protection != nil && e.Protection.Author == a.Subject {
 					return model.Fail(403, "self-approval")
 				}
 				if e.State != "APPROVAL" || e.Digest != c.Digest || now >= e.Due {
@@ -265,9 +278,19 @@ func Change(ctx context.Context, s *control.Service, a control.Identity, c Comma
 				r.Digest = c.Digest
 				r.Result = "AUTHORIZED"
 				e.ApprovedUntil = min(e.Deadline, now+120)
+				if e.Protection != nil {
+					e.ApprovedUntil = min(e.ApprovedUntil, e.Protection.Until)
+				}
 				e.Due = now
 			} else {
-				if !slices.Contains([]string{"RUNNING", "APPROVAL"}, e.State) {
+				if e.State == "AUTHORIZED" && e.Protection != nil {
+					var committed bool
+					if err := tx.Read("flow-effect/"+d+e.stepRecord().RequestID, &committed); err == nil {
+						return model.Fail(409, "already-submitted")
+					} else if !errors.Is(err, store.Missing) {
+						return err
+					}
+				} else if !slices.Contains([]string{"RUNNING", "APPROVAL"}, e.State) {
 					return model.Fail(409, "invalid-state")
 				}
 				e.State = "CANCELLED"
@@ -339,7 +362,7 @@ func schedule(ctx context.Context, s *control.Service, k string) error {
 		if def.Active != "" {
 			return nil
 		}
-		_, err := start(tx, &def, def.Owner, src, now)
+		_, err := start(tx, &def, def.Owner, src, now, false)
 		return err
 	})
 }

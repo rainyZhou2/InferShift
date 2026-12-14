@@ -8,15 +8,16 @@ import (
 	"strings"
 )
 
-func (s Service) assess(tx *store.Tx, domain string, c *Cluster, now int64) error {
+type alarmRule struct {
+	kind, level  string
+	value, limit int64
+	trigger      bool
+}
+
+func (c *Cluster) alarmRules(now int64) []alarmRule {
 	m := c.Latest()
-	active := c.State == "ACTIVE" || c.State == "DRAINING"
 	fresh := c.Fresh(now)
-	checks := []struct {
-		kind, level  string
-		value, limit int64
-		trigger      bool
-	}{
+	return []alarmRule{
 		{"OFFLINE", "critical", now - m.At, Freshness, !fresh},
 		{"UNHEALTHY", "critical", 0, 0, fresh && !m.Healthy},
 		{"LATENCY_MISSING", "warning", m.RPS, 0, fresh && m.RPS > 0 && !m.LatencyValid()},
@@ -25,6 +26,33 @@ func (s Service) assess(tx *store.Tx, domain string, c *Cluster, now int64) erro
 		{"GPU", "warning", m.Util, c.Rules.Util, fresh && m.Util > c.Rules.Util},
 		{"KV", "warning", m.KV, c.Rules.KV, fresh && m.KV > c.Rules.KV},
 	}
+}
+
+func AlarmLevel(kind string) string {
+	for _, rule := range (&Cluster{}).alarmRules(0) {
+		if rule.kind == kind {
+			return rule.level
+		}
+	}
+	return ""
+}
+
+// A persisted alarm can outlive the sample that opened it. Re-evaluate the
+// rule on the current cluster revision before taking a protective action.
+func (c *Cluster) CriticalNow(kind string, now int64) bool {
+	if c.State != "ACTIVE" || c.Latest().At > now {
+		return false
+	}
+	return slices.ContainsFunc(c.alarmRules(now), func(rule alarmRule) bool {
+		return rule.kind == kind && rule.level == "critical" && rule.trigger
+	})
+}
+
+func (s Service) assess(tx *store.Tx, domain string, c *Cluster, now int64) error {
+	m := c.Latest()
+	active := c.State == "ACTIVE" || c.State == "DRAINING"
+	fresh := c.Fresh(now)
+	checks := c.alarmRules(now)
 	prior := len(c.Alarms)
 	for _, rule := range checks {
 		if active && (rule.kind == "TTFT" && m.TTFT == 0 || rule.kind == "TPOT" && m.TPOT == 0) {
