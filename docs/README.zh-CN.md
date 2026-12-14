@@ -122,6 +122,7 @@ make lab
 |---|---|
 | 登记前检查运行时、模型与分词器 | [OCI 与模型摘要核验](../examples/site/artifact.md) |
 | 核对设备指标和容量测量 | [DCGM 与 MIG](../examples/site/dcgm.md) · [多画像校准与留出检查](../examples/site/profiles.md) |
+| 验证生成就绪、切换备用节点和核销未决请求 | [双节点操作说明](../examples/site/readiness.md) |
 | 比较前缀复用、传输和重算的成本 | [KV 离线回放](../examples/site/cache.md) |
 | 配置组织登录和通知、预览签名账单、复核多集群升级 | [企业接入指南](../examples/platform/operations.md) |
 

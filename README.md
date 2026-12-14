@@ -121,6 +121,7 @@ The [recovery replay](examples/control/planning.md) starts at 20 RPS and forecas
 | Task | Local guide |
 |---|---|
 | Check runtime and model files before registration | [OCI and model digests](examples/site/artifact.md) |
+| Verify generation readiness, fail over before admission and reconcile uncertain requests | [Dual-node runbook](examples/site/readiness.md) |
 | Validate device telemetry and measured capacity | [DCGM and MIG](examples/site/dcgm.md) · [Calibration and holdout checks](examples/site/profiles.md) |
 | Compare prefix reuse, transfer and recomputation | [Offline KV replay](examples/site/cache.md) |
 | Configure login and alerts, preview signed invoices or review an upgrade | [Operations guide](examples/platform/operations.md) |
