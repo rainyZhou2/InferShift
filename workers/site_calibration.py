@@ -185,10 +185,14 @@ def report(run, start, end, points, source):
     return result
 
 
-def _one(p, uri, context, headers, tokens, scheduled):
+def generation_payload(p, tokens):
     extra = dict(skip_special_tokens=False, return_token_ids=True) if p["engine"] == "vllm" else {}
-    raw = encode(dict(model=p["model"], prompt=tokens, max_tokens=p["outputTokens"], temperature=0,
-                      stream=True, stream_options={"include_usage": True}, logprobs=1, ignore_eos=True, **extra))
+    return encode(dict(model=p["model"], prompt=tokens, max_tokens=p["outputTokens"], temperature=0,
+                       stream=True, stream_options={"include_usage": True}, logprobs=1, ignore_eos=True, **extra))
+
+
+def _one(p, uri, context, headers, tokens, scheduled):
+    raw = generation_payload(p, tokens)
     sent = time.monotonic()
     timeout = p["deadlineMs"] / 1000-(sent-scheduled)
     if timeout <= 0:

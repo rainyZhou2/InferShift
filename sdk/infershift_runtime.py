@@ -83,7 +83,7 @@ async def _reply(send, code, data=b"{}", headers=None):
 
 class BoundEngine:
     """Wrap a single-model ASGI application. live() must read the current ready instance."""
-    def __init__(self, app, live, slots=16, *, metrics_token=None):
+    def __init__(self, app, live, slots=16, *, metrics_token=None, warmup=None):
         if type(slots) is not int or not 1 <= slots <= 1024:
             raise ValueError("invalid concurrency limit")
         self.app, self.live, self.slots = app, live, asyncio.Semaphore(slots)
@@ -91,6 +91,33 @@ class BoundEngine:
                                           not re.fullmatch(rb"[A-Za-z0-9_.~+/=-]{32,8192}", metrics_token)):
             raise ValueError("invalid read-only metrics token")
         self.metrics_token = metrics_token
+        if warmup is not None and not callable(warmup):
+            raise ValueError("invalid warmup")
+        self.warmup = warmup
+        self._ready = self._warming = None
+        self._retry_at = 0
+
+    async def _prepare(self, runtime, scope):
+        try:
+            async with asyncio.timeout(120):
+                if await self.warmup(self.app, runtime, scope) is True and self.live() is runtime:
+                    self._ready = runtime
+                    return
+        except Exception:
+            # Exceptions from an engine can contain its input or response.
+            pass
+        self._retry_at = asyncio.get_running_loop().time() + 5
+
+    def _warmed(self, runtime, scope):
+        if self._ready is runtime:
+            return True
+        self._ready = None
+        loop = asyncio.get_running_loop()
+        if (self._warming is None or self._warming.done()) and loop.time() >= self._retry_at:
+            # Never share the caller's body, headers or cancellation with internal probes.
+            context = {k: scope[k] for k in ("app", "state", "server") if k in scope}
+            self._warming = loop.create_task(self._prepare(runtime, context))
+        return False
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -115,6 +142,11 @@ class BoundEngine:
             if not isinstance(runtime, Runtime):
                 return await _reply(send, 503)
             headers = runtime.headers()
+            if self.warmup is not None and path != "/metrics":
+                if not self._warmed(runtime, scope):
+                    return await _reply(send, 503)
+                if path == "/health":
+                    headers[b"x-infershift-warm"] = b"ready"
             raw = None
             if method == "POST":
                 try:
