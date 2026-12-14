@@ -1,0 +1,17 @@
+{
+  "chart": "release.tgz",
+  "targets": [
+    {
+      "role": "management", "context": "control", "namespace": "infershift",
+      "namespaceUID": "replace-control", "release": "shift", "revision": 0, "values": "control.yaml"
+    },
+    {
+      "role": "region", "context": "east", "namespace": "infershift",
+      "namespaceUID": "replace-east", "release": "east", "revision": 1, "values": "east.yaml"
+    },
+    {
+      "role": "region", "context": "west", "namespace": "infershift",
+      "namespaceUID": "replace-west", "release": "west", "revision": 1, "values": "west.yaml"
+    }
+  ]
+}

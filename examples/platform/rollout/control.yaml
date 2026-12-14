@@ -1,0 +1,6 @@
+image: registry.example.test/infershift:1.0.0-rc.7
+modes: [api, planner]
+config:
+  Guarded: false
+  Endpoints: ["https://etcd-control.example.test:2379"]
+  TokenIssuer: https://sso.example.test

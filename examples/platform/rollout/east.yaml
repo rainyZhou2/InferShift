@@ -1,0 +1,16 @@
+image: registry.example.test/infershift:1.0.0-rc.7
+modes: [gateway]
+credentialsPrefix: shift-east
+config:
+  Guarded: false
+  Endpoints: ["https://etcd-east.example.test:2379"]
+  Audience: east
+  IngressURI: spiffe://infershift/ingress-east
+  ReconcilerURI: spiffe://infershift/reconciler-east
+  Routes:
+    east/pool/chat:
+      Scope: chat-prod
+      Config: config-1
+      RequireProof: true
+      MaxRPS: 100
+      MaxInFlight: 500
