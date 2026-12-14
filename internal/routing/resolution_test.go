@@ -41,6 +41,11 @@ func TestResolveRequiresIndependentDrain(t *testing.T) {
 	if err := g.Reconcile(ctx, proof); err != nil {
 		t.Fatal(err)
 	}
+	wrong := q
+	wrong.ReleaseDigest = model.Hash("another-grant")
+	if _, err := p.resolve(ctx, wrong); err == nil {
+		t.Fatal("closed a ticket against another drain generation")
+	}
 	for range 2 {
 		r, err := p.resolve(ctx, q)
 		if err != nil || r.Original.State != "HOLD" || r.Proof.Drain != model.Hash(proof) {

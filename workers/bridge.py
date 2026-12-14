@@ -17,25 +17,30 @@ from workers.evidence import compile_batch, encode, proof
 from workers.sources import normalize
 from workers.watermarks import capture
 from workers.outbox import Outbox
+from workers.reviews import PATH as REVIEW_PATH, reviews
 from workers.telemetry import check, load
 
 
 class Transport:
-    def __init__(self, endpoint, credentials, gateway):
+    def __init__(self, endpoint, credentials, gateway, resolutions=False):
         self.endpoint = urlsplit(endpoint)
         check(self.endpoint.scheme == "https" and self.endpoint.hostname and not self.endpoint.username
               and endpoint == "https://" + self.endpoint.netloc)
         self.directory = credentials
         self.gateway = gateway
+        check(not (gateway and resolutions))
+        self.resolutions = resolutions
 
     def __call__(self, path, body=None, revision=None):
         check(path.startswith("/internal/") if self.gateway else path.startswith("/v1/"))
+        if self.resolutions:
+            check(path.split("?")[0] == REVIEW_PATH)
         folder = self.directory
         context = ssl.create_default_context(cafile=folder / "ca.crt")
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(folder / "tls.crt", folder / "tls.key")
         headers = {"Content-Type": "application/json"}
-        if not self.gateway:
+        if not self.gateway and not self.resolutions:
             token = (folder / "token").read_text().strip()
             check(re.fullmatch(r"[A-Za-z0-9_.-]+", token))
             headers["Authorization"] = "Bearer " + token
@@ -47,7 +52,7 @@ class Transport:
         try:
             conn.request("GET" if body is None else "POST", path, encode(body) if body is not None else None, headers)
             with conn.getresponse() as response:
-                check(response.status in (200, 201, 202, 204))
+                check(response.status == 200 if self.resolutions else response.status in (200, 201, 202, 204))
                 if response.status == 204:
                     return {}
                 data = response.read(1048577)
@@ -82,11 +87,15 @@ def scan(inbox, outbox, key, client):
                 if file.name in legacy:
                     outbox.backfill(file.name, normalize(load(data)), key)
                 continue
-            value = normalize(load(data))
-            check(client.gateway == (value["kind"] == "drain"))
+            raw = load(data)
+            value = normalize(raw)
+            operator = getattr(client, "resolutions", False)
+            check((client.gateway or operator) == (value["kind"] == "drain"))
             if value["kind"] == "events" and legacy:
                 check(not outbox.pending_upgrade())
-            if client.gateway:
+            if operator:
+                tasks = list(reviews(raw, value, key, client))
+            elif client.gateway:
                 tasks = [("@drain", *prepared(value, proof(key, value)))]
             else:
                 tasks = list(compile_batch(value, key, client))
@@ -137,7 +146,9 @@ def main():
     commands.add_argument("--status", action="store_true")
     commands.add_argument("--archive", action="store_true")
     commands.add_argument("--probe", choices=("live", "ready"))
-    parser.add_argument("--gateway", action="store_true")
+    roles = parser.add_mutually_exclusive_group()
+    roles.add_argument("--gateway", action="store_true")
+    roles.add_argument("--resolutions", action="store_true")
     parser.add_argument("--credentials", type=Path)
     parser.add_argument("--inbox", type=Path)
     parser.add_argument("--db", required=True)
@@ -164,8 +175,8 @@ def run(args, outbox, parser):
         return 0
     if not args.endpoint or not args.credentials or not args.inbox:
         parser.error("--endpoint, --credentials and --inbox required")
-    transport = Transport(args.endpoint, args.credentials, args.gateway)
-    identity = hashlib.sha256(encode([args.endpoint, args.gateway])).hexdigest()
+    transport = Transport(args.endpoint, args.credentials, args.gateway, args.resolutions)
+    identity = hashlib.sha256(encode([args.endpoint, "resolutions" if args.resolutions else args.gateway])).hexdigest()
     outbox.enqueue("@destination", identity, [])
     if args.retry:
         outbox.retry(args.retry)

@@ -13,7 +13,16 @@ import (
 	"strings"
 )
 
-type Review struct{ RequestID, TraceDigest, Engine, KV, Outcome string }
+type Review struct {
+	RequestID, TraceDigest, Engine, KV, Outcome string
+	ReleaseDigest                               string `json:",omitempty"`
+}
+
+func (q Review) MatchesRelease(proof gateway.Closure) bool {
+	return q.ReleaseDigest == "" || q.Outcome == "TERMINATED" &&
+		q.ReleaseDigest == model.Hash([]any{proof.Route, proof.Plan, proof.GrantID, proof.Watermark})
+}
+
 type Resolution struct {
 	Original Trace
 	Review   Review
@@ -75,7 +84,7 @@ func (p *Plane) resolve(ctx context.Context, q Review) (Resolution, error) {
 	if err != nil {
 		return out, err
 	}
-	if proof.Inquiry != inquiry || proof.Watermark <= t.At || !model.Digest.MatchString(proof.Drain) || !model.ID.MatchString(proof.GrantID) {
+	if proof.Inquiry != inquiry || proof.Watermark <= t.At || !model.Digest.MatchString(proof.Drain) || !model.ID.MatchString(proof.GrantID) || !q.MatchesRelease(proof) {
 		return out, model.Fail(409, "unconfirmed-ticket")
 	}
 	switch proof.Outcome {

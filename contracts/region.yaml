@@ -154,6 +154,9 @@ paths:
               properties:
                 RequestID: {$ref: '#/components/schemas/ID'}
                 TraceDigest: {$ref: '#/components/schemas/Digest'}
+                ReleaseDigest:
+                  description: Optional operator batch binding. SHA-256 over the canonical JSON array of route, plan, zero grant ID and release watermark. Only for TERMINATED.
+                  $ref: '#/components/schemas/Digest'
                 Engine: {$ref: '#/components/schemas/Digest'}
                 KV: {$ref: '#/components/schemas/Digest'}
                 Outcome: {enum: [TERMINATED, NOT_EXECUTED]}

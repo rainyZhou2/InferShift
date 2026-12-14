@@ -67,7 +67,7 @@ func readTerminal(tx *store.Tx, key, domain string, cutoff int64) (traceArchive,
 		adjusted.State, adjusted.Reason = "RECONCILED", v.Review.Outcome
 		if v.Original.State != "STARTING" && v.Original.State != "HOLD" || v.Review.Outcome != "TERMINATED" && v.Review.Outcome != "NOT_EXECUTED" || v.Proof.Watermark <= t.At || !model.ID.MatchString(v.Proof.GrantID) ||
 			v.At < t.At || v.At >= cutoff || v.Reviewer == "" || adjusted != t || v.Review.RequestID != t.RequestID ||
-			v.Review.TraceDigest != model.Hash(v.Original) || v.Proof.RequestID != t.RequestID || v.Proof.Plan != t.Plan ||
+			v.Review.TraceDigest != model.Hash(v.Original) || !v.Review.MatchesRelease(v.Proof) || v.Proof.RequestID != t.RequestID || v.Proof.Plan != t.Plan ||
 			!model.Digest.MatchString(v.Proof.Drain) || !model.Digest.MatchString(v.Review.KV) || !model.Digest.MatchString(v.Review.Engine) {
 			return empty, nil
 		}
