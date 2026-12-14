@@ -134,13 +134,42 @@ async function failedRefresh(page, host) {
     assert.notEqual((await reconnect).headers()["last-event-id"], "77");
     await stream.getByText("全球资源拓扑", { exact: true }).waitFor();
     assert.ok(reads >= 3);
+    await stream.route(host + "/v1/checks?*", async (route) => {
+      const response = await route.fetch();
+      const board = await response.json();
+      board.JobsReady = true;
+      board.Plans = [
+        {
+          ID: "expired",
+          State: "COMMITTED",
+          AgeSec: 10,
+          ReadbackSec: 1,
+          Window: "FRESH",
+          Routes: 1,
+          Covered: 1,
+          Regional: true,
+          Serving: true,
+          VerifiedUntil: board.At,
+        },
+      ];
+      await route.fulfill({ response, json: board });
+    });
     await stream.goto(host + "/#checks");
     const regions = stream
       .locator(".checklist .between")
       .filter({ hasText: "区域观测" });
     await regions.getByText("未满足", { exact: true }).waitFor();
     await stream.getByText("任务进度", { exact: true }).waitFor();
-    await stream.getByText("业务接流", { exact: true }).waitFor();
+    await stream
+      .locator(".checklist .between")
+      .filter({ hasText: "业务接流" })
+      .getByText("未满足", { exact: true })
+      .waitFor();
+    await stream
+      .locator("tr")
+      .filter({ hasText: "expired" })
+      .getByText("未核验")
+      .waitFor();
   } finally {
     await stream.close();
   }

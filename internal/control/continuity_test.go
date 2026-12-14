@@ -25,9 +25,7 @@ func TestReviewDuplicateWindowDigest(t *testing.T) {
 	}
 	p = r.load(t, "managed")
 	for i := range 2 {
-		r.now = r.now.Add(30 * time.Second)
-		r.heartbeat(t)
-		r.attest(t, p)
+		r.renewWindow(t, p)
 		req, err := r.Requirements(ctx, user("observer"), p.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -42,6 +40,9 @@ func TestReviewDuplicateWindowDigest(t *testing.T) {
 			t.Fatal(err)
 		}
 		p = r.load(t, "managed")
+		if i == 0 && (p.State != "VERIFYING" || p.Windows != 1) {
+			t.Fatal("first window rejected", p.State)
+		}
 		t.Logf("end=%d same source digest state=%s count=%d", w.End, p.State, p.Windows)
 	}
 	if p.State != "HOLD" || p.Windows > 1 {

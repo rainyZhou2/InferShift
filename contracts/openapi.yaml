@@ -1102,6 +1102,7 @@ paths:
                         Covered: {type: integer, minimum: 0, maximum: 4096}
                         Regional: {type: boolean}
                         Serving: {type: boolean}
+                        VerifiedUntil: {type: integer, minimum: 1, description: Exclusive Unix second of the earliest verified group deadline. Missing means unverified.}
         default:
           description: Rejected or unavailable
           content:

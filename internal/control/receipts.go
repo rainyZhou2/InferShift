@@ -106,7 +106,7 @@ func (s *Service) Execution(ctx context.Context, a Identity, id string) (Executi
 					return err
 				}
 				switch {
-				case g.Digest() != r.Digest:
+				case len(g.Limits) != 1 || g.Digest() != r.Digest || g.Limits[0] != r.Limit:
 					v.Status = "UNCONFIRMED"
 				case r.Frozen:
 					v.Status = "FROZEN"
@@ -114,7 +114,7 @@ func (s *Service) Execution(ctx context.Context, a Identity, id string) (Executi
 					v.Status = "DRAINED"
 				case r.Limit.RPS == 0:
 					v.Status = "DRAINING"
-				case p.Request.AtomicShards && out.PermitUntil <= out.At || r.LeaseUntil <= out.At || r.Group == "" || out.Group != r.Group:
+				case r.Drained || seen.At > out.At || seen.At+PathTTL <= out.At || p.Request.AtomicShards && out.PermitUntil <= out.At || r.LeaseUntil <= out.At || r.Group == "" || out.Group != r.Group:
 					v.Status = "UNCONFIRMED"
 				default:
 					v.Status = "LEASED"

@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"infershift/internal/compute"
 	"infershift/internal/control"
+	"infershift/internal/edge"
 	"infershift/internal/fleet"
 	"infershift/internal/gateway"
 	"infershift/internal/lab"
@@ -20,7 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -42,8 +44,9 @@ func exerciseInventory(t *testing.T, grouped bool) {
 	}
 	s, err := lab.Seed(ctx)
 	must(err)
-	clock := time.Now()
-	s.Now = func() time.Time { return clock }
+	var nanos atomic.Int64
+	nanos.Store(time.Now().UnixNano())
+	s.Now = func() time.Time { return time.Unix(0, nanos.Load()) }
 	s.Guarded = true
 	s.ValidateTargets = compute.ValidateTargets
 	s.Trust = 1
@@ -94,7 +97,7 @@ func exerciseInventory(t *testing.T, grouped bool) {
 	}
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	must(err)
-	uri, _ := url.Parse("spiffe://site/client")
+	uri, _ := url.Parse("spiffe://anchor")
 	serve, access := testutil.LocalTLS(t)
 	grants := gateway.Remote{Client: access("issuer"), URLs: map[string]string{}}
 	planes := map[string]*routing.Plane{}
@@ -108,13 +111,26 @@ func exerciseInventory(t *testing.T, grouped bool) {
 		}
 		return w.Result(), nil
 	})}
-	calls := 0
-	backend := localHTTP(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Path != "/health" {
-			calls++
+	var calls atomic.Int64
+	engine := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS.VerifiedChains[0][0].URIs[0].String() != "spiffe://engine" {
+			w.WriteHeader(403)
+			return
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"choices":[{"text":"ok","finish_reason":"stop"}]}`))}, nil
-	})
+		if r.URL.Path == "/health" {
+			w.WriteHeader(200)
+			return
+		}
+		calls.Add(1)
+		var request routing.Completion
+		if r.URL.Path != "/v1/completions" || json.NewDecoder(r.Body).Decode(&request) != nil || len(request.Prompt) != 1 || request.MaxTokens != 2 {
+			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"text":"ok","finish_reason":"stop"}]}`)
+	}))
+	backend := access("engine").Transport
 	for _, l := range p.Decision.Steps[0].Limits {
 		gw := &gateway.Gateway{RequireLease: grouped, DB: &testutil.Memory{}, Trust: 1, Now: s.Now, Enabled: true, Keys: map[string]ed25519.PublicKey{"active": pub}, Issuer: "lab", Audience: l.Ingress, Routes: map[string]gateway.Route{l.Route(): {RequireProof: true, Scope: b.Scope, Config: p.Config[l.Route()], MaxRPS: 200, MaxInFlight: 2000}}}
 
@@ -123,7 +139,7 @@ func exerciseInventory(t *testing.T, grouped bool) {
 		must(err)
 		for _, n := range targets {
 			if n.Stage == "unified" {
-				cfg.Backends[n.ID] = routing.Backend{URL: "https://site.local", Cluster: n.Cluster, Engine: n.Engine, Model: n.Model, Version: n.Version, Stage: n.Stage, Pool: n.Pool, Revision: n.Revision, Config: p.Config[l.Route()]}
+				cfg.Backends[n.ID] = routing.Backend{URL: engine, Cluster: n.Cluster, Engine: n.Engine, Model: n.Model, Version: n.Version, Stage: n.Stage, Pool: n.Pool, Revision: n.Revision, Config: p.Config[l.Route()]}
 			}
 		}
 
@@ -141,7 +157,7 @@ func exerciseInventory(t *testing.T, grouped bool) {
 			if _, err := s.Transition(ctx, actor("approver"), plan, p.Version, model.Transition{RequestID: model.NewID(), Action: "APPROVE", Evidence: p.Decision.Proof, Digest: model.Hash(p.Decision)}); err == nil {
 				t.Fatal("missing path approved")
 			}
-			clock = clock.Add(time.Second)
+			nanos.Add(int64(time.Second))
 			sites, err := s.Fleet().List(ctx, domain)
 			must(err)
 			for _, site := range sites {
@@ -149,14 +165,14 @@ func exerciseInventory(t *testing.T, grouped bool) {
 					continue
 				}
 				sample := site.Latest()
-				sample.At = clock.Unix()
+				sample.At = s.Now().Unix()
 				sample.TTFT = 500
 				_, err = s.Fleet().Report(ctx, fleet.Actor{Domain: domain, Subject: site.Source, Role: "observer"}, fleet.Report{ID: site.ID, RequestID: model.NewID(), Version: site.Version, Sample: sample})
 				must(err)
 			}
 		}
 		must(remote.Refresh(ctx, plane))
-		if plane.Ready(ctx) || calls != 0 {
+		if plane.Ready(ctx) || calls.Load() != 0 {
 			t.Fatal("preflight admitted traffic")
 		}
 	}
@@ -186,8 +202,8 @@ func exerciseInventory(t *testing.T, grouped bool) {
 		req.Header.Set("Idempotency-Key", "request")
 		w := httptest.NewRecorder()
 		plane.ServeHTTP(w, req)
-		if w.Code != 200 || calls != i+1 {
-			t.Fatal(w.Code, calls, w.Body.String())
+		if w.Code != 200 || calls.Load() != int64(i+1) {
+			t.Fatal(w.Code, calls.Load(), w.Body.String())
 		}
 		receipt, err := grants.Read(ctx, l)
 		must(err)
@@ -202,6 +218,74 @@ func exerciseInventory(t *testing.T, grouped bool) {
 		must(err)
 		if len(projection.Limits) != 2 || projection.Until <= s.Now().Unix() {
 			t.Fatal("missing authorized projection")
+		}
+		sites := map[string]string{}
+		for name, plane := range planes {
+			sites[name] = serve(plane)
+		}
+		front, err := edge.New(edge.Config{Domain: domain, Class: "chat", Anchor: "gw-b", Control: "https://control.local", AuditURI: "spiffe://audit", Sites: sites, Slots: 4, Clients: map[string]edge.Package{"spiffe://subscriber": {ID: "trial", RPS: 50, Daily: 100}}}, &testutil.Memory{}, access("anchor").Transport, s.Now)
+		must(err)
+		must(front.Install(projection))
+		endpoint, subscriber := serve(front), access("subscriber")
+		send := func(id string) int {
+			t.Helper()
+			data := model.Canonical(routing.Completion{Model: "chat", Prompt: []int64{1}, MaxTokens: 2})
+			req, err := http.NewRequestWithContext(ctx, "POST", endpoint+"/v1/completions", bytes.NewReader(data))
+			must(err)
+			req.Header.Set("Idempotency-Key", id)
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := subscriber.Do(req)
+			must(err)
+			defer resp.Body.Close()
+			raw, err := io.ReadAll(resp.Body)
+			must(err)
+			t.Log(id, resp.StatusCode, string(raw))
+			return resp.StatusCode
+		}
+		nanos.Add(int64(time.Second))
+		// These keys fall on opposite sides of the fixture's weighted split.
+		if send("client-0") != 200 || send("client-0") != 202 || send("client-6") != 200 || calls.Load() != 4 {
+			t.Fatal("duplicate or missing completion", calls.Load())
+		}
+		for _, l := range projection.Limits {
+			row, err := grants.Read(ctx, l)
+			must(err)
+			if row.Completed != 2 || row.Active != 0 {
+				t.Fatal("missing regional closure", row)
+			}
+		}
+		change := func(action string) {
+			t.Helper()
+			p = read()
+			_, err := s.Transition(ctx, actor("sre"), plan, p.Version, model.Transition{RequestID: model.NewID(), Action: action, Evidence: p.Decision.Proof, Digest: model.Hash(p.Decision)})
+			must(err)
+			must(dispatcher.Deliver(ctx, domain+plan))
+			p = read()
+		}
+		change("HOLD")
+		nanos.Add(int64(time.Second))
+		if _, err := s.Upstream(ctx, a, "gw-b"); err == nil || !p.Reserved || s.Now().Unix()+1 >= projection.Until || send("after-stop") < 400 || calls.Load() != 4 {
+			t.Fatal("stale projection bypassed stop", p.State)
+		}
+		change("COMPENSATE")
+		nanos.Add(int64(2 * time.Second))
+		reconciler := access("reconciler")
+		for i, cmd := range p.Commands {
+			before := read()
+			if !before.Reserved || before.State != "COMPENSATING" {
+				t.Fatal("partial drain released budget", i, before.State)
+			}
+			proof := gateway.DrainProof{Route: cmd.Limits[0].Route(), Plan: cmd.Plan, GrantID: cmd.ID, Watermark: s.Now().Unix(), SourceDigest: model.Hash(cmd)}
+			resp, err := reconciler.Post(grants.URLs[cmd.Audience]+"/internal/drain", "application/json", bytes.NewReader(model.Canonical(proof)))
+			must(err)
+			resp.Body.Close()
+			if resp.StatusCode != 204 {
+				t.Fatal("drain", resp.StatusCode)
+			}
+			must(dispatcher.Deliver(ctx, domain+plan))
+		}
+		if end := read(); end.Reserved || end.State != "REVOKED" {
+			t.Fatal("reservation retained after drain", end.State)
 		}
 	}
 }

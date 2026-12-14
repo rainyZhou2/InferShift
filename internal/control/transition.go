@@ -282,11 +282,25 @@ func (s *Service) Observe(ctx context.Context, a Identity, id string, w Window) 
 			err := tx.Read("ops/"+p.Domain+p.Operation, &op)
 			return op, err
 		}
-		if err := s.fresh(tx, p); err != nil {
-			return model.Operation{}, err
-		}
 		if w.End < max(p.Applied, p.LastWindow)+planner.WindowSec {
 			return model.Operation{}, model.Fail(409, "overlapping-window")
+		}
+		// A healthy sample cannot renew an expired lease or prove a full group.
+		if s.StrictObservations && len(p.Policy.Regional) > 0 {
+			if _, err := s.liveDistribution(tx, p); err != nil {
+				var f *model.Fault
+				if !errors.Is(err, store.Missing) && (!errors.As(err, &f) || f.Retryable) {
+					return model.Operation{}, err
+				}
+				if err := s.protect(tx, &p, "authorization-invalid"); err != nil {
+					return model.Operation{}, err
+				}
+				var op model.Operation
+				err := tx.Read("ops/"+p.Domain+p.Operation, &op)
+				return op, err
+			}
+		} else if err := s.fresh(tx, p); err != nil {
+			return model.Operation{}, err
 		}
 		if w.End != p.LastWindow+planner.WindowSec {
 			p.Windows = 0

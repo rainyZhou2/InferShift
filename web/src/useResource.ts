@@ -2,15 +2,21 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { request } from "./api";
 
 export function useResource<T>(path: string, interval = 0) {
-  const [data, set] = useState<T>(),
+  const [response, set] = useState<{
+      data: T;
+      startedAt: number;
+      wallTime: number;
+    }>(),
     [error, fail] = useState("");
   const seq = useRef(0);
   const reload = useCallback(async () => {
     const n = ++seq.current;
+    const startedAt = performance.now(),
+      wallTime = Date.now();
     try {
       const result = await request<T>(path);
       if (n === seq.current) {
-        set(result.data);
+        set({ data: result.data, startedAt, wallTime });
         fail("");
       }
     } catch (e) {
@@ -32,5 +38,17 @@ export function useResource<T>(path: string, interval = 0) {
       clearTimeout(timer);
     };
   }, [reload, interval]);
-  return { data, error, reload };
+  return {
+    data: response?.data,
+    error,
+    reload,
+    elapsedMS: () =>
+      response
+        ? Math.max(
+            0,
+            performance.now() - response.startedAt,
+            Date.now() - response.wallTime,
+          )
+        : Infinity,
+  };
 }

@@ -33,51 +33,59 @@ func (s *Service) Upstream(ctx context.Context, a Identity, ingress string) (Dis
 		if p.ID != id || p.Domain != a.domain() || p.Policy.Upstream != a.Subject || p.Policy.Regional[ingress] == "" {
 			return denied
 		}
-		hold := model.Fail(409, "inactive-group")
-		if !p.Reserved || !p.QuotaTracked || p.Request.Mode != "Guarded" || p.Applied <= 0 || !slices.Contains([]string{"VERIFYING", "COMMITTED"}, p.State) || len(p.Decision.Steps) == 0 {
-			return hold
-		}
-		if e := s.fresh(tx, p); e != nil {
-			return e
-		}
-		var paths pathSet
-		var commit groupCommit
-		var seen IngressRead
-		if e := p.readPaths(tx, &paths); e != nil {
-			return e
-		}
-		if e := tx.Read("activation/"+p.key(), &commit); e != nil {
-			return e
-		}
-		if e := tx.Read("ingress-read/"+p.key(), &seen); e != nil {
-			return e
-		}
-		now := s.Now().Unix()
-		out = Distribution{Domain: p.Domain, PlanID: id, Plan: model.Hash(p.Decision), Group: model.Hash(commit), At: now, Until: min(p.Expires, p.TelemetryUntil(), seen.At+PathTTL), Limits: p.Decision.Steps[0].Limits}
-		if len(out.Limits) == 0 || len(out.Limits) != len(seen.Rows) || len(commit.Grants) != len(seen.Rows) || commit.Plan != out.Plan || commit.Resources != model.Hash(p.Charges) || seen.At < p.Applied || seen.At > now {
-			return hold
-		}
-		for i, l := range out.Limits {
-			path, r := paths[l.Ingress], seen.Rows[i]
-			if !path.Serving || path.At < p.Applied || r.Frozen || r.Limit != l || r.Group != out.Group || r.Digest != commit.Grants[i] || l.RPS <= 0 {
-				return hold
-			}
-			out.Until = min(out.Until, r.LeaseUntil, path.At+PathTTL)
-		}
-		permit, err := ReadAtomicPermit(tx, p, now)
-		if err != nil {
-			return err
-		}
-		if permit != nil {
-			out.Until = min(out.Until, permit.Until)
-		}
-		if out.Until <= now {
-			return hold
-		}
-		return nil
+		var err error
+		out, err = s.liveDistribution(tx, p)
+		return err
 	})
 	if err != nil {
 		return Distribution{}, err
+	}
+	return out, nil
+}
+
+// The console and Edge must agree on the entire group's effective deadline.
+func (s *Service) liveDistribution(tx *store.Tx, p Plan) (Distribution, error) {
+	var out Distribution
+	hold := model.Fail(409, "inactive-group")
+	if !s.StrictObservations || !p.Reserved || !p.QuotaTracked || p.Request.Mode != "Guarded" || p.Applied <= 0 || !slices.Contains([]string{"VERIFYING", "COMMITTED"}, p.State) || len(p.Decision.Steps) == 0 {
+		return out, hold
+	}
+	if err := s.fresh(tx, p); err != nil {
+		return out, err
+	}
+	var paths pathSet
+	var commit groupCommit
+	var seen IngressRead
+	if e := p.readPaths(tx, &paths); e != nil {
+		return out, e
+	}
+	if e := tx.Read("activation/"+p.key(), &commit); e != nil {
+		return out, e
+	}
+	if e := tx.Read("ingress-read/"+p.key(), &seen); e != nil {
+		return out, e
+	}
+	now := s.Now().Unix()
+	out = Distribution{Domain: p.Domain, PlanID: p.ID, Plan: model.Hash(p.Decision), Group: model.Hash(commit), At: now, Until: min(p.Expires, p.TelemetryUntil(), seen.At+PathTTL), Limits: p.Decision.Steps[0].Limits}
+	if len(out.Limits) == 0 || len(out.Limits) != len(seen.Rows) || len(commit.Grants) != len(seen.Rows) || commit.Plan != out.Plan || commit.Resources != model.Hash(p.Charges) || seen.At < p.Applied || seen.At > now {
+		return Distribution{}, hold
+	}
+	for i, l := range out.Limits {
+		path, r := paths[l.Ingress], seen.Rows[i]
+		if !path.Serving || path.At < p.Applied || r.Frozen || r.Drained || r.Limit != l || r.Group != out.Group || r.Digest != commit.Grants[i] || l.RPS <= 0 {
+			return Distribution{}, hold
+		}
+		out.Until = min(out.Until, r.LeaseUntil, path.At+PathTTL)
+	}
+	permit, err := ReadAtomicPermit(tx, p, now)
+	if err != nil {
+		return Distribution{}, err
+	}
+	if permit != nil {
+		out.Until = min(out.Until, permit.Until)
+	}
+	if out.Until <= s.Now().Unix() {
+		return Distribution{}, hold
 	}
 	return out, nil
 }

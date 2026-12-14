@@ -13,6 +13,7 @@ type PlanCheck struct {
 	ID, State, Window   string
 	AgeSec, ReadbackSec int64
 	Routes, Covered     int
+	VerifiedUntil       int64 `json:",omitempty"`
 	Regional, Serving   bool
 }
 type Readiness struct {
@@ -77,6 +78,20 @@ func (s *Service) Readiness(ctx context.Context, a Identity, after string) (Read
 			if row.Window == "INACTIVE" || !row.Regional || p.Applied <= 0 || s.Now().Unix() >= p.Expires {
 				return nil
 			}
+			if s.StrictObservations {
+				live, err := s.liveDistribution(tx, p)
+				if err == nil {
+					row.Covered = row.Routes
+					row.VerifiedUntil = live.Until
+					row.Serving = out.JobsReady && p.State == "COMMITTED" && row.Window == "FRESH" && row.ReadbackSec >= 0
+					return nil
+				}
+				var f *model.Fault
+				if errors.Is(err, store.Missing) || errors.As(err, &f) && !f.Retryable {
+					return nil
+				}
+				return err
+			}
 			if err := s.fresh(tx, p); err != nil {
 				var f *model.Fault
 				if errors.Is(err, store.Missing) || errors.As(err, &f) && !f.Retryable {
@@ -93,7 +108,7 @@ func (s *Service) Readiness(ctx context.Context, a Identity, after string) (Read
 					row.Covered += len(routes)
 				}
 			}
-			row.Serving = out.JobsReady && p.State == "COMMITTED" && row.Window == "FRESH" && row.Routes > 0 && row.Covered == row.Routes && row.ReadbackSec >= 0
+			// Non-strict runs can report path coverage but cannot attest a live lease.
 			return nil
 		})
 		if err != nil {
@@ -101,6 +116,12 @@ func (s *Service) Readiness(ctx context.Context, a Identity, after string) (Read
 		}
 		if row.ID != "" {
 			out.Plans = append(out.Plans, row)
+		}
+	}
+	now := s.Now().Unix()
+	for i := range out.Plans {
+		if out.Plans[i].VerifiedUntil <= now {
+			out.Plans[i].Serving = false
 		}
 	}
 	return out, nil

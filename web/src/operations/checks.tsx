@@ -5,7 +5,7 @@ import {
   type Message,
   type Locale,
 } from "../i18n";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   alarms,
   Context,
@@ -29,6 +29,7 @@ type PlanCheck = {
   Covered: number;
   Regional: boolean;
   Serving: boolean;
+  VerifiedUntil?: number;
 };
 type Readiness = {
   At: number;
@@ -137,10 +138,11 @@ const windows: Record<string, string> = localizedLabels({
 export function Checks({ o }: Context) {
   const [after, next] = useState("");
   const [plan, select] = useState("");
-  const { data: report, error } = useResource<Readiness>(
-    "checks?after=" + after,
-    5000,
-  );
+  const {
+    data: report,
+    error,
+    elapsedMS,
+  } = useResource<Readiness>("checks?after=" + after, 5000);
   const queue = useResource<Queue>("channels", 15000);
   const active = o.Clusters.filter((c) => c.State === "ACTIVE");
   const healthy = active.filter((c) => fresh(c, o) && latest(c)?.Healthy);
@@ -149,7 +151,31 @@ export function Checks({ o }: Context) {
     ["COMPENSATING", "HOLD"].includes(p.State),
   );
   const totals = queue.data?.Totals;
-  const recent = !!report && !error && Math.abs(o.Now - report.At) < 15;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!report) return;
+    const refresh = () => tick((v) => v + 1);
+    const timer = window.setInterval(refresh, 500);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [report]);
+  const recent =
+    !!report &&
+    !error &&
+    Math.abs(o.Now - report.At) < 15 &&
+    elapsedMS() < 15000;
+  // Charge network time and integer-second rounding against the lease.
+  const verified = (p: PlanCheck) =>
+    !!(
+      recent &&
+      report?.JobsReady &&
+      p.Serving &&
+      (p.VerifiedUntil ?? 0) >
+        Math.max(o.Now, report.At + Math.ceil(elapsedMS() / 1000))
+    );
   const unresolved = alarms(o).filter((a) => !a.Resolved).length;
   const validSnapshot =
     !!o.Catalog && o.Now >= o.Catalog.AsOf && o.Now < o.Catalog.Until;
@@ -181,14 +207,12 @@ export function Checks({ o }: Context) {
       ],
       [
         text("业务接流"),
-        recent &&
-          !!report?.Plans.length &&
-          report.Plans.every((p) => p.Serving),
+        recent && !!report?.Plans.length && report.Plans.every(verified),
         !recent
           ? text("尚未取得有效期内的接流核验结果")
           : report?.Plans.length
             ? text("本页已核实 ") +
-              report.Plans.filter((p) => p.Serving).length +
+              report.Plans.filter(verified).length +
               " / " +
               report.Plans.length +
               text(" 个占用计划")
@@ -276,7 +300,13 @@ export function Checks({ o }: Context) {
                   environment: o.Environment,
                   // Keep exported check descriptions stable across UI languages.
                   checks: checkRows("zh-CN"),
-                  report,
+                  report: report && {
+                    ...report,
+                    Plans: report.Plans.map((p) => ({
+                      ...p,
+                      Serving: verified(p),
+                    })),
+                  },
                   error,
                 },
                 "readiness",
@@ -353,7 +383,7 @@ export function Checks({ o }: Context) {
                         ? p.Covered + " / " + p.Routes
                         : tr("外部路径未核验")}
                     </td>
-                    <td>{recent && p.Serving ? tr("已核验") : tr("未核验")}</td>
+                    <td>{verified(p) ? tr("已核验") : tr("未核验")}</td>
                     <td>
                       <button onClick={() => select(p.ID)}>
                         {tr("关联工作流")}
