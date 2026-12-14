@@ -20,9 +20,9 @@ InferShift uses observed capacity, cache reuse, retries and shared limits to pro
 
 **Release candidate 1.0.0-rc.7** · The examples below run without a GPU, model weights or cluster credentials. The console uses synthetic telemetry. Production GPU throughput and failover times still require on-site validation.
 
-![Inspecting Shanghai, running a Replay assessment for idc-a and exporting the decision evidence](docs/assets/console-walkthrough.gif)
+![Inspecting Shanghai, running a Replay assessment for idc-a and exporting the decision evidence](docs/assets/console-walkthrough-en.gif)
 
-*15-second walkthrough · [View the 100 RPS decision as a PNG](docs/assets/console-replay.png)*
+*15-second walkthrough · [View the 100 RPS decision as a PNG](docs/assets/console-replay-en.png)*
 
 ## Run locally
 
@@ -57,33 +57,33 @@ The 18 retry attempts per second are already budgeted. Adding them to the 69 log
 make lab
 ```
 
-Open [127.0.0.1:4180](http://127.0.0.1:4180). The interface is in Chinese. The lab runs on loopback with eight synthetic sites and in-memory state. Stop it with **Ctrl+C**. Restarting resets the data.
+Open [127.0.0.1:4180](http://127.0.0.1:4180). The console follows your browser language. Select **English** or **简体中文** in the top bar or on the sign-in page to switch. Your browser remembers the choice. The lab runs on loopback with eight synthetic sites and in-memory state. Stop it with **Ctrl+C**. Restarting resets the data.
 
 ### 1. Find the shared link
 
-In [全局概览](http://127.0.0.1:4180/#overview), select 上海 to inspect its workload. Close the panel, open 展开拓扑 and select `backbone` under 物理依赖关系. The table shows why the planner has to budget bandwidth across both `chat-b` and `chat-c`.
+In [Overview](http://127.0.0.1:4180/#overview), select **Shanghai** to inspect its workload. Close the panel, choose **Open topology** and select `backbone` under **Physical dependencies**. The table shows why the planner has to budget bandwidth across both `chat-b` and `chat-c`.
 
-![Eight synthetic sites, resource use and active alerts in the local console](docs/assets/console-overview.png)
+![Eight synthetic sites, resource use and active alerts in the local console](docs/assets/console-overview-en.png)
 
 <details>
 <summary>See the topology and shared resources for both pools</summary>
 
-![The resource table lists backbone as a shared dependency of chat-b and chat-c](docs/assets/console-topology.png)
+![The resource table lists backbone as a shared dependency of chat-b and chat-c](docs/assets/console-topology-en.png)
 
 </details>
 
 ### 2. Compare warm and cold caches
 
-In [推理仿真](http://127.0.0.1:4180/#simulation), select 运行仿真 with the default settings. Hover over the chart and switch between completions, queued requests and requests in flight. The shaded interval marks the outage.
+In [Simulation](http://127.0.0.1:4180/#simulation), select **Run simulation** with the default settings. Hover over the chart and switch between completions, queued requests and requests in flight. The shaded interval marks the outage.
 
-![Running the simulation, inspecting the outage interval, switching chart metrics and exporting JSON](docs/assets/console-simulation.gif)
+![Running the simulation, inspecting the outage interval, switching chart metrics and exporting JSON](docs/assets/console-simulation-en.gif)
 
 <details>
 <summary>See the complete simulation report for 3,600 synthetic requests</summary>
 
 Both scenarios delivered 3,114 requests. With prefix reuse, 1,685 met the latency target, compared with 1,473 on the cold path. The difference is 212 requests in this run.
 
-![Simulation report comparing prefix reuse and cold-cache performance with seed 42](docs/assets/console-simulation.png)
+![Simulation report comparing prefix reuse and cold-cache performance with seed 42](docs/assets/console-simulation-en.png)
 
 </details>
 
@@ -91,12 +91,12 @@ To try a smaller workload, import the [sample arrivals](examples/control/arrival
 
 ### 3. Reproduce the traffic split
 
-In [评估与审批](http://127.0.0.1:4180/#plans), select 新建容量评估. Choose Replay, select only `idc-a` as the failed domain and keep the 300-second horizon. Submit, open the result and select 导出证据 to download the evidence.
+In [Plans & approvals](http://127.0.0.1:4180/#plans), select **New assessment**. Choose Replay, select only `idc-a` as the failed domain and keep the 300-second horizon. Submit, open the result and select **Export evidence** to download the evidence.
 
 <details>
 <summary>Check the allocation and retry reservations against the CLI replay</summary>
 
-![Replay decision for 100 requests per second with 29 allocated to chat-b, 40 to chat-c and 31 unassigned](docs/assets/console-replay.png)
+![Replay decision for 100 requests per second with 29 allocated to chat-b, 40 to chat-c and 31 unassigned](docs/assets/console-replay-en.png)
 
 </details>
 

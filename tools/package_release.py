@@ -24,12 +24,15 @@ def source_files() -> list[Path]:
     # Packaging also runs outside Git. Only include public docs and README assets.
     files = [ROOT / name for name in (
         "LICENSE", "README.md", "docs/README.zh-CN.md", "docs/THIRD_PARTY_NOTICES.txt",
-        "docs/assets/console-overview.png",
-        "docs/assets/console-topology.png", "docs/assets/console-replay.png", "docs/assets/console-simulation.png",
-        "docs/assets/console-walkthrough.gif", "docs/assets/console-simulation.gif",
         "Makefile", "Dockerfile", ".gitignore", ".dockerignore",
         "go.mod", "go.sum", "requirements-test.txt", ".github/workflows/verify.yml",
         "web/tsconfig.json", "web/index.html", "web/package.json", "web/package-lock.json")]
+    for suffix in ("", "-en"):
+        assets = ROOT / "docs/assets"
+        files.extend(assets / f"console-{name}{suffix}.png"
+                     for name in ("overview", "topology", "replay", "simulation"))
+        files.extend(assets / f"console-{name}{suffix}.gif"
+                     for name in ("walkthrough", "simulation"))
     for scope in ("cmd", "contracts", "deploy", "examples", "internal", "tests",
                   "tools", "workers", "sdk", "web/src", "web/tests"):
         for path in (ROOT / scope).rglob("*"):

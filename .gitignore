@@ -37,6 +37,12 @@ Thumbs.db
 !/docs/assets/console-simulation.png
 !/docs/assets/console-walkthrough.gif
 !/docs/assets/console-simulation.gif
+!/docs/assets/console-overview-en.png
+!/docs/assets/console-topology-en.png
+!/docs/assets/console-replay-en.png
+!/docs/assets/console-simulation-en.png
+!/docs/assets/console-walkthrough-en.gif
+!/docs/assets/console-simulation-en.gif
 
 # 手动测试和临时用例。issuer_local.py、load_local.py 和 soak_local.py 由 CI 调用
 /tests/kind_cpu.py
