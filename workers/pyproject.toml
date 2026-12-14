@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=70.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infershift-site"
+version = "1.0.0rc7"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+kafka = ["confluent-kafka>=2.6,<3"]
+
+[tool.setuptools]
+packages = ["workers"]
+package-dir = {"workers" = "."}
+
+[project.scripts]
+infershift-site = "workers.site:main"
+infershift-benchmark = "workers.site_benchmark:main"
+infershift-export = "workers.export:main"
+infershift-bridge = "workers.bridge:main"

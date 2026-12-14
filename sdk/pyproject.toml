@@ -1,0 +1,11 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "infershift-client"
+version = "1.0.0rc7"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+py-modules = ["infershift_client", "infershift_runtime"]
