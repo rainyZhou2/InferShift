@@ -1,0 +1,26 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Independent node-local MIG measurement for DCGM",
+  "type":"object","additionalProperties":false,
+  "required":["At","uid","generation","metricsSha256","devices"],
+  "properties":{
+    "At":{"type":"integer","minimum":1,"maximum":9007199254740991},
+    "uid":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$"},
+    "generation":{"type":"integer","minimum":1,"maximum":9007199254740991},
+    "metricsSha256":{"type":"string","pattern":"^[a-f0-9]{64}$","maxLength":64},
+    "devices":{
+      "type":"array","minItems":1,"maxItems":256,
+      "items":{
+        "type":"object","additionalProperties":false,
+        "required":["UUID","Parent","MIG","instance","Healthy"],
+        "properties":{
+          "UUID":{"type":"string","pattern":"^MIG-[A-Za-z0-9-]{1,120}$"},
+          "Parent":{"type":"string","pattern":"^GPU-[A-Za-z0-9-]{1,120}$"},
+          "MIG":{"type":"string","maxLength":59,"pattern":"^[1-9][0-9]*g\\.[1-9][0-9]*gb$"},
+          "instance":{"type":"integer","minimum":0,"maximum":9007199254740991},
+          "Healthy":{"type":"boolean"}
+        }
+      }
+    }
+  }
+}

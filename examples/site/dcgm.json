@@ -1,0 +1,15 @@
+{
+  "At": 1800000000,
+  "uid": "node-1",
+  "generation": 4,
+  "metricsSha256": "0cdf41d084f73a6f738afebb9e1a19d744b9780a3498aecd6c5c4d1233d2b2d8",
+  "devices": [
+    {
+      "UUID": "MIG-x",
+      "Parent": "GPU-a",
+      "MIG": "1g.5gb",
+      "instance": 13,
+      "Healthy": true
+    }
+  ]
+}

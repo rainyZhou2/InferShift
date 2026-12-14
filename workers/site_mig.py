@@ -44,15 +44,22 @@ def authorized(node, devices):
     return mapped
 
 
+def current_mapping(node, claim, now):
+    check(type(claim["uid"]) is str and re.fullmatch("[A-Za-z0-9][A-Za-z0-9._-]{0,126}", claim["uid"]))
+    check(claim["uid"] == node["uid"] and number(claim["At"]) and claim["At"] > 0)
+    check(number(now) and 0 <= now-claim["At"] < 45)
+    check(number(claim["generation"]) and number(node["mig"]["generation"]))
+    check(claim["generation"] == node["mig"]["generation"] > 0)
+    return authorized(node, claim["devices"])
+
+
 def verified(node, listing, proof, key, now):
     claim = dict(proof)
     signature = claim.pop("signature")
     check(len(key) >= 32 and hmac.compare_digest(signature, hmac.digest(key, encode(claim), "sha256").hex()))
     check(set(claim) == {"At", "uid", "generation", "parents", "devices"})
-    check(claim["uid"] == node["uid"] and number(claim["At"]) and 0 <= now-claim["At"] < 45)
-    check(number(claim["generation"]) and claim["generation"] == node["mig"]["generation"] > 0)
     physical, visible = _visible(listing)
-    check(len(physical) == node["count"] and visible == authorized(node, claim["devices"]))
+    check(len(physical) == node["count"] and visible == current_mapping(node, claim, now))
     check(set(claim["parents"]) == {p for p, _ in visible.values()})
     check(all(number(n) and n <= 100 for n in claim["parents"].values()))
     for row in claim["devices"]:

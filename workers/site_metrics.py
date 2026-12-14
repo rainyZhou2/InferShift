@@ -1,12 +1,15 @@
 """Normalize vendor metrics and topology at the read-only acquisition boundary."""
 import csv
-from decimal import Decimal
+from decimal import Decimal, localcontext
+import hashlib
+import hmac
 import math
 import re
 import subprocess
 import time
 
-from workers.site_mig import attach, verified
+from workers.evidence import encode
+from workers.site_mig import attach, current_mapping, verified
 from workers.telemetry import check, number
 
 GPU_FIELDS = ("index,uuid,name,memory.total,memory.used,utilization.gpu,"
@@ -107,13 +110,7 @@ def _labels(body):
     return result
 
 
-def metrics(target, text):
-    check(target["kind"] in METRICS and isinstance(target["labels"], dict) and target["labels"])
-    prefix, kv, running, queued = METRICS[target["kind"]]
-    names = {prefix + ":" + metric: field for metric, field in (
-        (kv, "kv_percent"), (running, "running"), (queued, "queued"), ("prompt_tokens_total", "prompt_total"),
-        ("generation_tokens_total", "generated_total"))}
-    values = {}
+def _series(text, names):
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -124,16 +121,109 @@ def metrics(target, text):
         match = re.fullmatch(r"[^\s{]+(?:\{(.*)\})?\s+(\S+)\s*", line)
         check(match)
         labels = _labels(match[1] or "")
+        yield name, labels, match[2]
+
+
+def _percent(value):
+    check(value <= 1)
+    # Keep all 48 possible input digits through scaling before rounding pressure up.
+    with localcontext(prec=50):
+        return math.ceil(value*100)
+
+
+def metrics(target, text):
+    check(target["kind"] in METRICS and isinstance(target["labels"], dict) and target["labels"])
+    prefix, kv, running, queued = METRICS[target["kind"]]
+    names = {prefix + ":" + metric: field for metric, field in (
+        (kv, "kv_percent"), (running, "running"), (queued, "queued"), ("prompt_tokens_total", "prompt_total"),
+        ("generation_tokens_total", "generated_total"))}
+    values = {}
+    for name, labels, raw in _series(text, names):
         if not target["labels"].items() <= labels.items():
             continue
         key = names[name]
-        check(key not in values and len(match[2]) <= 48 and VALUE.fullmatch(match[2]))
-        value = Decimal(match[2])
+        check(key not in values and len(raw) <= 48 and VALUE.fullmatch(raw))
+        value = Decimal(raw)
         if key == "kv_percent":
-            check(value <= 1)
-            values[key] = math.ceil(value*100)
+            values[key] = _percent(value)
         else:
             check(value < 2**53 and value == int(value))
             values[key] = int(value)
     check(len(values) == len(names))
     return values
+
+
+_DCGM = {
+    "DCGM_FI_PROF_GR_ENGINE_ACTIVE": ("legacy", "util"),
+    "DCGM_FI_DEV_FB_USED": ("legacy", "used"),
+    "DCGM_FI_DEV_FB_FREE": ("legacy", "free"),
+    "DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO": ("bytes", "util"),
+    "DCGM_FI_DEV_FB_USED_BYTES": ("bytes", "used"),
+    "DCGM_FI_DEV_FB_FREE_BYTES": ("bytes", "free"),
+}
+
+
+def _dcgm_samples(raw, slots):
+    family = None
+    parents = {parent for parent, _ in slots}
+    values = {key: {} for key in slots}
+    values.update({(p, None): {} for p in parents})
+    for name, labels, text in _series(raw.decode(), _DCGM):
+        check(("UUID" in labels) != ("uuid" in labels))
+        parent = labels.get("UUID", labels.get("uuid"))
+        check("GPU_CI_ID" not in labels)
+        version, field = _DCGM[name]
+        check(version == family or family is None)
+        family = version
+        check(("GPU_I_ID" in labels) == ("GPU_I_PROFILE" in labels))
+        if "GPU_I_ID" in labels:
+            key = (parent, labels["GPU_I_ID"])
+            check(key in slots and labels["GPU_I_PROFILE"] == slots[key]["MIG"])
+        else:
+            if parent not in parents or field != "util":
+                continue
+            key = (parent, None)
+        check(field not in values[key] and len(text) <= 48 and VALUE.fullmatch(text))
+        value = Decimal(text)
+        if field == "util":
+            values[key][field] = _percent(value)
+        else:
+            check(value < 2**53 and value == int(value))
+            values[key][field] = int(value)
+    check(all("util" in fields for fields in values.values()))
+    return values, 1 if family == "legacy" else 1048576
+
+
+def dcgm_partitions(node, stamp, raw, now, key):
+    """Sign one trusted node-local measurement for node --partitions. Times use UTC seconds.
+
+    The independent sampler must bind the oldest sample time, GI mapping and health
+    to these exact exporter bytes. A scrape timestamp alone cannot prove freshness.
+    """
+    check(type(raw) is bytes and 0 < len(raw) <= 4 << 20 and type(key) is bytes and 32 <= len(key) <= 4096)
+    check(type(stamp) is dict and stamp.keys() == {"At", "uid", "generation", "metricsSha256", "devices"})
+    check(stamp["metricsSha256"] == hashlib.sha256(raw).hexdigest())
+    check(type(stamp["devices"]) is list and 0 < len(stamp["devices"]) <= 256)
+    slots = {}
+    for row in stamp["devices"]:
+        check(type(row) is dict and row.keys() == {"UUID", "Parent", "MIG", "instance", "Healthy"})
+        check(number(row["instance"]) and type(row["Healthy"]) is bool)
+        check(all(type(row[k]) is str for k in ("UUID", "MIG", "Parent")))
+        identity = row["Parent"], str(row["instance"])
+        check(identity not in slots)
+        slots[identity] = row
+    current_mapping(node, stamp, now)
+    values, unit = _dcgm_samples(raw, slots)
+    parents = {p: v["util"] for (p, instance), v in values.items() if instance is None}
+    devices = []
+    for identity, row in sorted(slots.items()):
+        sample = values[identity]
+        check(sample.keys() == {"used", "free", "util"})
+        # Reserved framebuffer is unavailable to inference.
+        memory = (sample["used"] + sample["free"]) // unit
+        used = (sample["used"] + unit-1) // unit
+        check(0 < memory <= 2**26 and used <= memory)
+        devices.append(dict(UUID=row["UUID"], Parent=row["Parent"], MIG=row["MIG"], Healthy=row["Healthy"],
+                            Util=sample["util"], MemoryMiB=memory, UsedMiB=used))
+    claim = dict(At=stamp["At"], uid=stamp["uid"], generation=stamp["generation"], parents=parents, devices=devices)
+    return dict(claim, signature=hmac.digest(key, encode(claim), "sha256").hex())
