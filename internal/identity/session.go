@@ -38,11 +38,13 @@ func (p *Provider) persist(ctx context.Context, key string, value any, until int
 	})
 }
 func (p *Provider) callback(w http.ResponseWriter, r *http.Request) error {
-	args := r.URL.Query()
+	args, queryErr := url.ParseQuery(r.URL.RawQuery)
 	state, code := args.Get("state"), args.Get("code")
 	b, err := r.Cookie(loginCookie)
 	denied := model.Fail(401, "oidc-denied")
-	if err != nil || len(state) != 32 || !model.ID.MatchString(state) || code == "" || len(code) > 4096 || len(args["state"]) != 1 || len(args["code"]) != 1 {
+	if queryErr != nil || args.Has("error") || args.Has("iss") && (len(args["iss"]) != 1 || args.Get("iss") != p.Issuer) ||
+		err != nil || len(state) != 32 || !model.ID.MatchString(state) || code == "" || len(code) > 4096 ||
+		len(args["state"]) != 1 || len(args["code"]) != 1 {
 		return denied
 	}
 	var c challenge

@@ -1171,6 +1171,7 @@ paths:
   /auth/callback:
     get:
       operationId: completeLogin
+      description: Single-use callback bound to the initiating client certificate and login cookie. Malformed or ambiguous responses and OAuth errors are rejected before token exchange.
       security:
       - mtls: []
       responses:
@@ -1193,6 +1194,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: iss
+        in: query
+        description: Optional issuer identifier. If provided it must occur once and match the configured issuer exactly.
+        schema:
+          type: string
+          format: uri
   /auth/logout:
     post:
       operationId: logout

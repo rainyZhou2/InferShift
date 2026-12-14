@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rsa"
@@ -11,7 +12,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,6 +23,7 @@ import (
 	"infershift/internal/governance"
 	"infershift/internal/model"
 	"infershift/internal/store"
+	"infershift/internal/transport"
 )
 
 type Binding struct{ External, Subject, Role string }
@@ -123,8 +124,22 @@ func (p *Provider) verify(ctx context.Context, raw, nonce string) (session, erro
 		Authorized string `json:"azp"`
 	}
 	deny := model.Fail(401, "oidc-denied")
-	tok, err := jwt.ParseWithClaims(raw, &claims, func(*jwt.Token) (any, error) { return p.pub, nil }, jwt.WithValidMethods([]string{p.method}), jwt.WithIssuer(p.Issuer), jwt.WithAudience(p.ClientID), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithTimeFunc(p.service.Now))
-	if err != nil || !tok.Valid || claims.Subject == "" || claims.IssuedAt == nil || claims.Nonce != nonce || nonce == "" || (len(claims.Audience) > 1 || claims.Authorized != "") && claims.Authorized != p.ClientID {
+	tok, err := jwt.ParseWithClaims(raw, &claims, func(*jwt.Token) (any, error) { return p.pub, nil },
+		jwt.WithValidMethods([]string{p.method}), jwt.WithStrictDecoding(), jwt.WithIssuer(p.Issuer),
+		jwt.WithAudience(p.ClientID), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithTimeFunc(p.service.Now))
+	if err != nil || !tok.Valid || claims.Subject == "" || claims.IssuedAt == nil || claims.Nonce != nonce || nonce == "" {
+		return session{}, deny
+	}
+	// RegisteredClaims uses case-insensitive struct decoding. Require exact
+	// registered names on the signed wire object and reject duplicate claims.
+	payload, err := base64.RawURLEncoding.DecodeString(strings.Split(raw, ".")[1])
+	if err != nil {
+		return session{}, deny
+	}
+	fields, err := transport.ProviderObject(bytes.NewReader(payload), 65536)
+	if err != nil || fields["iss"] == nil || fields["sub"] == nil || fields["aud"] == nil ||
+		fields["iat"] == nil || fields["exp"] == nil || fields["nonce"] == nil ||
+		(len(claims.Audience) > 1 || fields["azp"] != nil || claims.Authorized != "") && claims.Authorized != p.ClientID {
 		return session{}, deny
 	}
 	profile, err := store.Get[governance.Profile](ctx, p.service.DB, "project/"+p.Tenant+"/"+p.Scope+"/")
@@ -151,13 +166,12 @@ func (p *Provider) exchange(ctx context.Context, code, verifier string) (string,
 		return "", err
 	}
 	defer res.Body.Close()
-	var out struct {
-		IDToken string `json:"id_token"`
-	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&out) != nil || out.IDToken == "" {
+	var token string
+	fields, err := transport.ProviderObject(res.Body, 65536)
+	if res.StatusCode != 200 || err != nil || fields["error"] != nil || json.Unmarshal(fields["id_token"], &token) != nil || token == "" {
 		return "", errors.New("token exchange rejected")
 	}
-	return out.IDToken, nil
+	return token, nil
 }
 
 func cookie(w http.ResponseWriter, name, value string, age int) {
