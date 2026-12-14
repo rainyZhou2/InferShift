@@ -12,6 +12,31 @@ python3 -B -m unittest discover -s tests -p 'test_profiles.py' -v
 
 测试用手工构造的数据检查计算、拒绝分支和摘要复核，使用 0 张 GPU。测试结果没有现场验收效力。来源标记为 `CPU_FIXTURE` 的报告会被拒绝。
 
+## 在隔离环境采样
+
+`live` 会向指定服务发送真实请求。复制[输入配置](benchmark.json)，为测试模型填写实际版本、硬件摘要、客户端与服务端配置摘要、词表范围和时延约束。准备只允许访问隔离服务的 `benchmark.token` 及 `ca.crt`，将输出和凭据分开存放。
+
+~~~sh
+python3 -B -m workers.site_benchmark live --confirm-isolated \
+  --endpoint https://isolated.invalid --credentials /benchmark-auth \
+  --config /approved/incident.json --output /results/one.json
+~~~
+
+**持续压测。** 多档每档最长 180 秒。单档支持最长 3,600 秒，仍受 2 万次请求限制。例如将独立试验的 `profile.steps` 设为 `[8]`、`profile.seconds` 设为 `1860`，使用新的事故 ID 和种子执行同一条 live 命令，连续发压 31 分钟，共 14,880 次计划请求。预热应单独存档。结束后核对实际起止时间、请求数、引擎计数器和错误，不能把中途停止的结果算成完整时长。
+
+**流式计时。** vLLM 请求显式保留特殊 Token 并请求 Token ID。遇到跨帧解码时，只有带单个 ID、替换字符和相同文本偏移，且后续可见文本能与片段对应的空帧才会计入用量。结果中的可选字段 `bufferedTokens` 记录这部分数量。首 Token 从首个可见帧计时，逐 Token 时间的分母为输出数减去缓冲数量再减一。至少需要两个带可见文本的 Token。未完成片段、隐藏推理 Token 和账实不符的流都不能形成有效观测。报告不保存 Token ID、提示词或响应文本。
+
+**客户端诊断。** 按提交顺序保留结果，任一请求完成即可释放在途名额。出现错误后停止派发并等待已发请求结束，整轮标记为 UNKNOWN。升级时先更新报告读取端，旧版 `overflow` 报告仍可复核。不同客户端版本的流式计量方式有差异，应更新配置摘要，分别校准。
+
+| 错误码 | 说明 |
+|---|---|
+| `inflight-limit` | 在途数达到 maxInFlight，未发出本次请求 |
+| `schedule-lag` | 发压端调度落后超过一个请求间隔 |
+| `dispatch-timeout` | 工作线程准备发送时已超过截止时间 |
+| `invalid-stream` | 无法核对流式帧、身份或可见输出 |
+| `usage-mismatch` | 输入、输出计数不符或存在隐藏推理用量 |
+| `transport` / `deadline` | 连接或响应校验异常 / 交付超过截止时间 |
+
 ## 冻结目录和证据
 
 1. 复制[目录示例](profiles.json)，按[输入 Schema](profiles.schema.json)填写现场值。每项 `profile` 须与[单次阶梯压测配置](benchmark.json)中的对应对象完全相同。使用新画像时加入 `runtime` 和 `maxBatch`。旧报告缺少这两项中的任意一项时只提供诊断，不生成候选。

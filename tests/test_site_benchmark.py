@@ -6,6 +6,8 @@ import ssl
 import tempfile
 import time
 import unittest
+from concurrent.futures import Future
+from unittest.mock import Mock, patch
 
 from test_site_pipeline import Engine, local_tls
 
@@ -63,11 +65,170 @@ class Benchmark(unittest.TestCase):
         import workers.site_calibration as module
         self.b = module
 
+    def test_completed_requests_free_capacity_out_of_order_without_reordering_results(self):
+        slow = Mock(spec=Future)
+        slow.done.return_value = False
+        completed = [Future(), Future()]
+        expected = [dict(ttftMs=i, tpotMs=1, terminalMs=i+2) for i in (40, 2, 3)]
+        slow.result.return_value = expected[0]
+        for future, row in zip(completed, expected[1:]):
+            future.set_result(row)
+        pending = iter([slow, *completed])
+
+        def submit(*args):
+            item = next(pending)
+            if item is completed[-1]:
+                slow.done.return_value = True
+            return item
+
+        with patch.object(self.b, "ThreadPoolExecutor") as pool, patch.object(self.b, "time") as clock:
+            pool.return_value.__enter__.return_value.submit.side_effect = submit
+            clock.monotonic.return_value = 0
+            rows = self.b._step(PROFILE, 3, 10, 0, ())
+        self.assertEqual(rows, expected)
+
+    def test_stop_on_earlier_error_even_when_another_request_completes_successfully(self):
+        # Both finish between two scheduler ticks.
+        a, b = Future(), Future()
+        good = dict(ttftMs=1, tpotMs=1, terminalMs=3)
+
+        def submit(*args):
+            if worker.submit.call_count == 1:
+                return a
+            a.set_result({"error": "transport"})
+            b.set_result(good)
+            return b
+
+        with patch.object(self.b, "ThreadPoolExecutor") as pool, patch.object(self.b, "time") as clock:
+            worker = pool.return_value.__enter__.return_value
+            worker.submit.side_effect = submit
+            clock.monotonic.return_value = 0
+            rows = self.b._step(PROFILE, 3, 10, 0, ())
+        self.assertEqual(rows, [{"error": "transport"}, good])
+        self.assertEqual(worker.submit.call_count, 2)
+
+    def test_client_backpressure_reasons_are_not_capacity_evidence(self):
+        cfg = dict(RUN, profile=dict(PROFILE, steps=[1, 2]))
+        good = dict(ttftMs=1, tpotMs=1, terminalMs=3)
+        for reason in ("overflow", "inflight-limit", "schedule-lag", "dispatch-timeout",
+                       "invalid-stream", "usage-mismatch"):
+            row = dict(error=reason)
+            result = self.b.report(cfg, 10, 12, [[good], [row]], "ISOLATED")
+            self.assertEqual(result["status"], "UNKNOWN")
+            self.assertNotIn("measurement", result)
+        with patch.object(self.b, "time") as clock:
+            clock.monotonic.side_effect = [0, 0, 0.51]
+            self.assertEqual(self.b._step(PROFILE, 2, 1, 0, ()), [{"error": "schedule-lag"}])
+        self.assertEqual(self.b._one(PROFILE, None, None, {}, [], time.monotonic()-2),
+                         {"error": "dispatch-timeout"})
+
+    def test_capacity_limit_drains_submitted_requests_in_order(self):
+        outstanding = Mock(spec=Future)
+        outstanding.done.return_value = False
+        good = dict(ttftMs=1, tpotMs=1, terminalMs=3)
+        outstanding.result.return_value = good
+        with patch.object(self.b, "ThreadPoolExecutor") as pool, patch.object(self.b, "time") as clock:
+            pool.return_value.__enter__.return_value.submit.return_value = outstanding
+            clock.monotonic.return_value = 0
+            rows = self.b._step(dict(PROFILE, maxInFlight=1), 2, 10, 0, ())
+        self.assertEqual(rows, [good, {"error": "inflight-limit"}])
+        outstanding.result.assert_called_once()
+
+    def test_sustained_load_requires_one_rate_and_keeps_total_request_limit(self):
+        import jsonschema
+        catalog = json.loads(Path("examples/site/profiles.schema.json").read_bytes())
+        schema = {"$schema": catalog["$schema"], "$defs": catalog["$defs"], "$ref": "#/$defs/profile"}
+        for seconds, rates in [(1860, [10]), (3600, [5]), (180, [1, 2])]:
+            p = dict(PROFILE, steps=rates, seconds=seconds)
+            jsonschema.validate(p, schema)
+            self.b.validate_profile(p)
+        for seconds, rates in [(181, [1, 2]), (3601, [1])]:
+            p = dict(PROFILE, steps=rates, seconds=seconds)
+            with self.assertRaises(jsonschema.ValidationError):
+                jsonschema.validate(p, schema)
+            with self.assertRaises(ValueError):
+                self.b.validate_profile(p)
+        with self.assertRaises(ValueError):
+            self.b.validate_profile(dict(PROFILE, steps=[11], seconds=1860))
+
     def test_client_measures_visible_timing_ignores_usage_and_final_frame_for_tpot(self):
         times = iter([10000, 30000, 40000, 99000, 105000])
         value = self.b.measure(io.BytesIO(wire(events())), PROFILE, lambda:next(times))
         self.assertEqual((value["ttftMs"], value["tpotMs"], value["terminalMs"]), (10, 15, 105))
         self.assertNotIn("private", str(value))
+
+    def test_vllm_partial_character_needs_visible_flush_and_uses_visible_timing(self):
+        for index in (0, 1):
+            data = list(events())
+            for i in (index, index+1):
+                choice = data[i]["choices"][0]
+                choice.update(token_ids=[100+i])
+                choice["logprobs"]["text_offset"] = [7 * index]
+            empty, flush = [data[j]["choices"][0] for j in (index, index+1)]
+            empty["text"] = ""
+            empty["logprobs"]["tokens"] = ["\ufffd"]
+            flush["logprobs"]["tokens"] = ["\ufffd"]
+            flush["text"] = "云"
+            times = iter([10000, 30000, 40000, 99000, 105000])
+            result = self.b.measure(io.BytesIO(wire(data)), PROFILE, lambda: next(times))
+            self.assertEqual(result, dict(ttftMs=10 if index else 30, tpotMs=30 if index else 10,
+                                          terminalMs=105, bufferedTokens=1))
+            self.assertEqual(self.b.report(RUN, 10, 11, [[result, result]], "ISOLATED")["status"], "OBSERVED")
+            for mutation in ("offset", "opaque", "ids", "hidden", "sglang", "reasoning", "usage"):
+                changed = copy.deepcopy(data)
+                partial = changed[index]["choices"][0]
+                after = changed[index+1]["choices"][0]
+                p = PROFILE
+                if mutation == "offset":
+                    after["logprobs"]["text_offset"] = [55]
+                if mutation == "opaque":
+                    after["logprobs"]["tokens"] = ["x"]
+                if mutation == "ids":
+                    partial.pop("token_ids")
+                if mutation == "hidden":
+                    partial["logprobs"]["tokens"] = ["hidden"]
+                if mutation == "sglang":
+                    p = dict(PROFILE, engine="sglang")
+                if mutation == "reasoning":
+                    changed[3]["usage"]["completion_tokens_details"] = {"reasoning_tokens": 1}
+                if mutation == "usage":
+                    changed[3]["usage"]["completion_tokens"] = 2
+                with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                    self.b.measure(io.BytesIO(wire(changed)), p, lambda: time.monotonic_ns()//1000)
+
+    def test_vllm_disables_suppression_and_distinguishes_stream_from_usage_errors(self):
+        from contextlib import contextmanager
+        from email.message import Message
+        data = list(events())
+
+        @contextmanager
+        def request(uri, context, headers, path, timeout, raw):
+            body = json.loads(raw)
+            self.assertFalse(body["skip_special_tokens"])
+            self.assertTrue(body["return_token_ids"])
+            stream = io.BytesIO(wire(data))
+            stream.headers = Message()
+            stream.headers["Content-Type"] = "text/event-stream"
+            yield stream
+
+        with patch.object(self.b, "request", request):
+            data[-2]["usage"]["completion_tokens"] = 4
+            self.assertEqual(self.b._one(PROFILE, None, None, {}, [], time.monotonic()), {"error": "usage-mismatch"})
+            data[0]["choices"][0]["text"] = ""
+            self.assertEqual(self.b._one(PROFILE, None, None, {}, [], time.monotonic()), {"error": "invalid-stream"})
+
+    def test_buffered_token_counts_cannot_hide_impossible_timing_or_unsafe_output(self):
+        row = dict(ttftMs=10, tpotMs=11, terminalMs=20, bufferedTokens=1)
+        value = self.b.report(RUN, 10, 11, [[row]*2], "ISOLATED")
+        self.assertEqual(self.b.verified_reports([value]), [value])
+        for number in (True, 0, 2, 3, -1):
+            with self.subTest(number=number), self.assertRaises(ValueError):
+                self.b.report(RUN, 10, 11, [[dict(row, bufferedTokens=number)]*2], "ISOLATED")
+        invalid = self.b.report(RUN, 10, 11, [[dict(row, terminalMs=19)]*2], "ISOLATED")
+        with self.assertRaisesRegex(self.b.Rejected, "invalid-timing"):
+            self.b.verified_reports([invalid])
+        with self.assertRaises(ValueError):
+            self.b.report(dict(RUN, profile=dict(PROFILE, engine="sglang")), 10, 11, [[row]*2], "ISOLATED")
 
     def test_reject_truncation_cross_model_mixed_identity_bad_count_or_missing_finish(self):
         for mutation in ("eof", "missing-finish", "wrong-count", "id", "model", "error", "hidden"):

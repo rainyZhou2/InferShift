@@ -11,13 +11,20 @@ from workers.site_transport import auth, confirm_runtime, origin, request, runti
 from workers.telemetry import ID, check, load, number, percentile
 
 
-LIMITS = dict(seconds=180, maxInFlight=128, deadlineMs=60000, ttftMs=60000, tpotMs=60000,
+LIMITS = dict(seconds=3600, maxInFlight=128, deadlineMs=60000, ttftMs=60000, tpotMs=60000,
               inputTokens=65536, outputTokens=4096, vocabStart=2**31, vocabSize=2**31,
               predictedMs=60000, predictedTPOT=60000, predictedRPS=10000000)
+# Keep accepting historical overflow reports. No client error can establish capacity.
+REQUEST_ERRORS = {"overflow", "transport", "deadline", "inflight-limit", "schedule-lag",
+                  "dispatch-timeout", "invalid-stream", "usage-mismatch"}
 
 
 class Rejected(ValueError):
     """Stable reason code when a measurement cannot be used for calibration."""
+
+
+class UsageMismatch(ValueError):
+    """Engine accounting disagrees with the delivered stream."""
 
 
 def validate(run):
@@ -42,6 +49,7 @@ def validate_profile(p):
     check(number(p["sharedPrefixTokens"]) and p["sharedPrefixTokens"] <= p["inputTokens"])
     steps = p["steps"]
     check(1 <= len(steps) <= 32 and all(number(n) and 1 <= n <= 5000 for n in steps))
+    check(p["seconds"] <= 180 or len(steps) == 1)
     check(steps == sorted(set(steps)) and sum(steps)*p["seconds"] <= 20000)
     return p
 
@@ -55,9 +63,17 @@ def prompt(profile, seed, index):
             [unique.randrange(start, stop) for _ in range(profile["inputTokens"]-count)])
 
 
+def _fragment_offset(choice, tokens):
+    ids, offsets = choice.get("token_ids"), choice["logprobs"].get("text_offset")
+    check(type(ids) is list and len(ids) == len(tokens) == 1 and number(ids[0]))
+    check(type(offsets) is list and len(offsets) == 1 and number(offsets[0]))
+    return offsets[0]
+
+
 def measure(stream, profile, elapsed_us):
     """Measure only complete visible streams. Never retain response text or token identifiers."""
     first, last, count, total, identity = None, None, 0, 0, None
+    buffered, pending = 0, None
     finished, metered = False, False
     for _ in range(20000):
         raw = stream.readline(262145)
@@ -71,9 +87,12 @@ def measure(stream, profile, elapsed_us):
         at = elapsed_us()
         check(number(at) and (last is None or at >= last))
         if data == b"[DONE]":
-            check(finished and metered and count == profile["outputTokens"] and first < last)
-            return dict(ttftMs=math.ceil(first / 1000), tpotMs=math.ceil((last-first) / (1000*(count-1))),
-                        terminalMs=math.ceil(at / 1000))
+            check(finished and metered and pending is None and count >= 2 and first < last)
+            result = dict(ttftMs=math.ceil(first / 1000), tpotMs=math.ceil((last-first) / (1000*(count-1))),
+                          terminalMs=math.ceil(at / 1000))
+            if buffered:
+                result["bufferedTokens"] = buffered
+            return result
         frame = load(data)
         check("error" not in frame and frame["model"] == profile["model"])
         check(type(frame["id"]) is str and frame["id"] and identity in (None, frame["id"]))
@@ -84,18 +103,43 @@ def measure(stream, profile, elapsed_us):
             check(not finished)
             choice = choices[0]
             check(choice["index"] == 0 and type(choice["text"]) is str)
-            if choice["text"]:
-                tokens = choice["logprobs"]["tokens"]
+            tokens = (choice.get("logprobs") or {}).get("tokens")
+            if choice["text"] or tokens:
                 check(type(tokens) is list and tokens and all(type(t) is str and t for t in tokens))
+            if choice["text"]:
+                if pending is not None:
+                    offset, prefix = pending
+                    check(_fragment_offset(choice, tokens) == offset)
+                    check(choice["text"].startswith(prefix) and len(choice["text"]) > len(prefix))
+                    check(tokens[0].startswith("\ufffd") or choice["text"][len(prefix)] == "\ufffd")
+                    pending = None
                 first = at if first is None else first
                 count += len(tokens)
                 last = at
+            elif tokens:
+                # vLLM can hold a partial UTF-8 character until a later decoding step.
+                # Debit usage only. An empty delta earns no visible throughput.
+                check(profile["engine"] == "vllm" and tokens[0].endswith("\ufffd") and choice["finish_reason"] is None)
+                offset = _fragment_offset(choice, tokens)
+                if pending is None:
+                    pending = (offset, tokens[0].rstrip("\ufffd"))
+                else:
+                    check(pending[0] == offset and tokens[0] == "\ufffd")
+                buffered += 1
+            else:
+                check(not choice.get("token_ids"))
             check(choice["finish_reason"] in (None, "stop", "length"))
             finished = choice["finish_reason"] is not None
         if frame.get("usage") is not None:
             usage = frame["usage"]
-            check(finished and not metered and usage["prompt_tokens"] == profile["inputTokens"])
-            check(usage["completion_tokens"] == count and not usage.get("completion_tokens_details", {}).get("reasoning_tokens"))
+            check(finished and not metered and pending is None)
+            details = usage.get("completion_tokens_details")
+            check(details is None or type(details) is dict)
+            if (not number(usage.get("prompt_tokens")) or usage["prompt_tokens"] != profile["inputTokens"]
+                    or not number(usage.get("completion_tokens"))
+                    or usage["completion_tokens"] != count + buffered or count + buffered != profile["outputTokens"]
+                    or (details or {}).get("reasoning_tokens")):
+                raise UsageMismatch()
             metered = True
     raise ValueError("too-many-frames")
 
@@ -110,10 +154,13 @@ def report(run, start, end, points, source):
         ok = 0
         for row in rows:
             if "error" in row:
-                check(set(row) == {"error"} and row["error"] in ("overflow", "transport", "deadline"))
+                check(set(row) == {"error"} and row["error"] in REQUEST_ERRORS)
                 invalid = True
                 continue
-            check(set(row) == {"ttftMs", "tpotMs", "terminalMs"})
+            check(set(row) - {"bufferedTokens"} == {"ttftMs", "tpotMs", "terminalMs"})
+            if "bufferedTokens" in row:
+                check(p["engine"] == "vllm" and number(row["bufferedTokens"])
+                      and 0 < row["bufferedTokens"] <= p["outputTokens"] - 2)
             check(all(number(n) and n > 0 for n in row.values()) and row["terminalMs"] >= row["ttftMs"])
             ok += (row["ttftMs"] <= p["ttftMs"] and row["tpotMs"] <= p["tpotMs"]
                    and row["terminalMs"] <= p["deadlineMs"])
@@ -139,17 +186,23 @@ def report(run, start, end, points, source):
 
 
 def _one(p, uri, context, headers, tokens, scheduled):
+    extra = dict(skip_special_tokens=False, return_token_ids=True) if p["engine"] == "vllm" else {}
     raw = encode(dict(model=p["model"], prompt=tokens, max_tokens=p["outputTokens"], temperature=0,
-                      stream=True, stream_options={"include_usage": True}, logprobs=1, ignore_eos=True))
+                      stream=True, stream_options={"include_usage": True}, logprobs=1, ignore_eos=True, **extra))
     sent = time.monotonic()
     timeout = p["deadlineMs"] / 1000-(sent-scheduled)
     if timeout <= 0:
-        return dict(error="overflow")
+        return dict(error="dispatch-timeout")
     try:
         with request(uri, context, headers, "/v1/completions", timeout, raw) as response:
             confirm_runtime(p, response)
             check(response.headers.get_content_type() == "text/event-stream")
-            value = measure(response, p, lambda:int((time.monotonic()-sent)*1000000))
+            try:
+                value = measure(response, p, lambda:int((time.monotonic()-sent)*1000000))
+            except UsageMismatch:
+                return dict(error="usage-mismatch")
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError, RecursionError):
+                return dict(error="invalid-stream")
         if time.monotonic()-scheduled > p["deadlineMs"] / 1000:
             return dict(error="deadline")
         return value
@@ -158,22 +211,32 @@ def _one(p, uri, context, headers, tokens, scheduled):
 
 
 def _step(p, rate, seed, offset, send):
-    start = time.monotonic()
-    rows, pending = [], []
+    rows, pending = [], {}
     with ThreadPoolExecutor(max_workers=p["maxInFlight"]) as pool:
+        start = time.monotonic()
         for i in range(rate*p["seconds"]):
             at = start + i / rate
             time.sleep(max(0, at-time.monotonic()))
-            while pending and pending[0].done():
-                rows.append(pending.pop(0).result())
-            if rows and "error" in rows[-1]:
+            # Free every completed slot. Keep the original request index for replay.
+            failed = False
+            for index, future in list(pending.items()):
+                if future.done():
+                    rows[index] = future.result()
+                    del pending[index]
+                    failed |= "error" in rows[index]
+            if failed:
                 break
-            if len(pending) == p["maxInFlight"] or time.monotonic()-at > 1 / rate:
-                rows.append(dict(error="overflow"))
+            if len(pending) == p["maxInFlight"]:
+                rows.append(dict(error="inflight-limit"))
+                break
+            if time.monotonic()-at > 1 / rate:
+                rows.append(dict(error="schedule-lag"))
                 break
             tokens = prompt(p, seed, offset + i)
-            pending.append(pool.submit(_one, p, *send, tokens, at))
-        rows.extend(f.result() for f in pending)
+            rows.append(None)
+            pending[i] = pool.submit(_one, p, *send, tokens, at)
+        for index, future in pending.items():
+            rows[index] = future.result()
     if not any("error" in row for row in rows):
         time.sleep(max(0, start + p["seconds"]-time.monotonic()))
     return rows
@@ -221,7 +284,8 @@ def verified_reports(reports):
         gaps = run["profile"]["outputTokens"] - 1
         # TPOT is rounded up. Even its lower endpoint must fit before the terminal frame.
         if value["end"] - value["start"] < seconds * len(points) or any(
-                r["terminalMs"] < r["ttftMs"] + (r["tpotMs"] - 1) * gaps for rows in points for r in rows):
+                r["terminalMs"] < r["ttftMs"] + (r["tpotMs"] - 1) * (gaps - r.get("bufferedTokens", 0))
+                for rows in points for r in rows):
             raise Rejected("invalid-timing")
         check(all(len(s["requests"]) == s["rps"] * seconds for s in rebuilt["steps"]))
         previous = value["end"]
