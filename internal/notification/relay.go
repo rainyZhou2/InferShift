@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"strconv"
 	"time"
 
 	"infershift/internal/fleet"
@@ -73,6 +74,29 @@ func New(db store.Backend, now func() time.Time, origin string, config *tls.Conf
 func (r *Relay) TrustProviders(pool *x509.CertPool) {
 	r.external.Transport.(*http.Transport).TLSClientConfig.RootCAs = pool
 }
+
+type rejection struct {
+	block   bool
+	retryAt int64
+}
+
+func (*rejection) Error() string { return "notification rejected" }
+
+func providerRejection(res *http.Response, now time.Time) error {
+	status := res.StatusCode
+	if status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable {
+		value := res.Header.Get("Retry-After")
+		retryAt := int64(0)
+		if seconds, err := strconv.ParseUint(value, 10, 63); err == nil {
+			retryAt = now.Unix() + min(3600, int64(seconds))
+		} else if at, err := http.ParseTime(value); err == nil {
+			retryAt = min(at.Unix(), now.Unix()+3600)
+		}
+		return &rejection{retryAt: retryAt}
+	}
+	return &rejection{block: status >= 300 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooEarly}
+}
+
 func (r Relay) send(ctx context.Context, e Event) error {
 	if e.Channel != "" {
 		d, ok := r.routes[e.Domain+e.Channel]
@@ -91,8 +115,8 @@ func (r Relay) send(ctx context.Context, e Event) error {
 			return errors.New("notification failed")
 		}
 		defer res.Body.Close()
-		if res.StatusCode/100 != 2 || !accepted(d.Kind, res.Body) {
-			return errors.New("notification rejected")
+		if res.StatusCode/100 != 2 || d.Kind == "pagerduty" && res.StatusCode != http.StatusAccepted || !accepted(d.Kind, res.Body, e) {
+			return providerRejection(res, r.now())
 		}
 		return nil
 	}
@@ -143,12 +167,17 @@ func (r Relay) Deliver(ctx context.Context, id string) error {
 		old := current
 		if failed != nil {
 			current.Attempts++
-			if current.Attempts < 10 {
+			failure, _ := failed.(*rejection)
+			if current.Attempts < 10 && (failure == nil || !failure.block) {
 				delay := int64(min(300, 1<<current.Attempts))
 				current.Due = r.now().Unix() + delay + rand.Int64N(max(1, delay/4))
+				if failure != nil {
+					current.Due = max(current.Due, failure.retryAt)
+				}
 				return persist(tx, id, old, current)
 			}
 			current.Blocked = true
+			current.Due = 0
 			current.FailedAt = r.now().Unix()
 			tx.Put("undelivered/"+event.Domain+retryID(event), failedEvent{Event: event, Attempts: current.Attempts, At: r.now().Unix()})
 			exhausted = true
@@ -157,7 +186,7 @@ func (r Relay) Deliver(ctx context.Context, id string) error {
 		return persist(tx, id, old, pending{Events: current.Events[1:]})
 	})
 	if exhausted && err == nil {
-		slog.Error("alert delivery exhausted", "event", event.ID)
+		slog.Error("alert delivery blocked", "event", event.ID)
 	}
 	return errors.Join(failed, err)
 }

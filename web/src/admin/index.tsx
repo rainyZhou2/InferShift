@@ -776,6 +776,7 @@ export function Channels({ o, notify }: Context) {
     feishu: tr("飞书"),
     wecom: tr("企业微信"),
     dingtalk: tr("钉钉"),
+    pagerduty: "PagerDuty",
     email: tr("邮件"),
   };
   function send(Action: string, ID: string, Version = 0) {
@@ -804,7 +805,7 @@ export function Channels({ o, notify }: Context) {
       >
         <p className="note">
           {tr(
-            "通过部署密钥挂载飞书、企业微信、钉钉及邮件通道，控制台不接收目标地址和密钥。暂停仅阻止新事件入队。",
+            "通过部署密钥挂载飞书、企业微信、钉钉、PagerDuty 及邮件通道，控制台不接收目标地址和密钥。暂停仅阻止新事件入队。",
           )}
         </p>
         <div className="checklist">

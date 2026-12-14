@@ -13,6 +13,7 @@ import (
 	"infershift/internal/fleet"
 	"infershift/internal/model"
 	"infershift/internal/store"
+	"infershift/internal/transport"
 	"io"
 	"net"
 	"net/http"
@@ -37,10 +38,22 @@ func (d Destination) valid() bool {
 		return false
 	}
 	switch d.Kind {
-	case "feishu", "dingtalk", "wecom":
+	case "feishu", "dingtalk", "wecom", "pagerduty":
 		u, err := url.Parse(d.URL)
-		return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == "" && (d.Kind != "wecom" || d.Secret == "")
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" ||
+			d.Address != "" || d.From != "" || d.To != "" || d.User != "" || d.Password != "" ||
+			strings.ContainsAny(d.Secret, " \r\n\t") {
+			return false
+		}
+		if d.Kind == "pagerduty" {
+			return u.Path == "/v2/enqueue" && u.RawQuery == "" && d.Secret != ""
+		}
+		_, err = url.ParseQuery(u.RawQuery)
+		return err == nil && (d.Kind != "wecom" || d.Secret == "")
 	case "email":
+		if d.URL != "" || d.Secret != "" {
+			return false
+		}
 		host, port, err := net.SplitHostPort(d.Address)
 		for _, addr := range []string{d.From, d.To} {
 			v, e := mail.ParseAddress(addr)
@@ -92,6 +105,11 @@ func (r Relay) Queue(tx *store.Tx, domain, cluster string, alarm fleet.Alarm) er
 func (e Event) message() string {
 	return fmt.Sprintf("InferShift [%s] %s %s · %s%s · %d / %d · %s", e.Alarm.Level, e.Phase, e.Alarm.Kind, e.Domain, e.Cluster, e.Alarm.Value, e.Alarm.Limit, e.ID)
 }
+
+// PagerDuty correlates both phases of one alarm, even after a credential rotation.
+func (e Event) incidentKey() string {
+	return model.Hash([]string{e.Domain, e.Cluster, e.Channel, e.Alarm.ID})
+}
 func sign(key, body string) string {
 	h := hmac.New(sha256.New, []byte(key))
 	h.Write([]byte(body))
@@ -103,7 +121,21 @@ func (d Destination) webhook(ctx context.Context, e Event, now time.Time) (*http
 		return nil, err
 	}
 	body := map[string]any{"msgtype": "text", "text": map[string]string{"content": e.message()}}
-	if d.Kind == "feishu" {
+	if d.Kind == "pagerduty" {
+		body = map[string]any{"routing_key": d.Secret, "dedup_key": e.incidentKey()}
+		switch e.Phase {
+		case "opened":
+			body["event_action"] = "trigger"
+			body["payload"] = map[string]string{
+				"summary": e.message(), "severity": e.Alarm.Level,
+				"source": e.Domain + e.Cluster, "class": e.Alarm.Kind,
+			}
+		case "resolved":
+			body["event_action"] = "resolve"
+		default:
+			return nil, errors.New("invalid alert phase")
+		}
+	} else if d.Kind == "feishu" {
 		body = map[string]any{"msg_type": "text", "content": map[string]string{"text": e.message()}}
 		if d.Secret != "" {
 			ts := strconv.FormatInt(now.Unix(), 10)
@@ -125,19 +157,22 @@ func (d Destination) webhook(ctx context.Context, e Event, now time.Time) (*http
 	req.Header.Set("Content-Type", "application/json")
 	return req, nil
 }
-func accepted(kind string, r io.Reader) bool {
-	var out struct {
-		Code    *int
-		Errcode *int
-	}
-	raw, err := io.ReadAll(io.LimitReader(r, 16385))
-	if err != nil || len(raw) > 16384 || json.Unmarshal(raw, &out) != nil {
+func accepted(kind string, r io.Reader, e Event) bool {
+	fields, err := transport.ProviderObject(r, 16384)
+	if err != nil {
 		return false
 	}
-	if kind == "feishu" {
-		return out.Code != nil && *out.Code == 0
+	switch kind {
+	case "pagerduty":
+		var status, dedup string
+		return json.Unmarshal(fields["status"], &status) == nil && status == "success" &&
+			(fields["dedup_key"] == nil || json.Unmarshal(fields["dedup_key"], &dedup) == nil && dedup == e.incidentKey())
+	case "feishu":
+		return string(fields["code"]) == "0"
+	case "wecom", "dingtalk":
+		return string(fields["errcode"]) == "0"
 	}
-	return out.Errcode != nil && *out.Errcode == 0
+	return false
 }
 func (d Destination) mail(ctx context.Context, e Event, conf *tls.Config) error {
 	cfg := conf.Clone()

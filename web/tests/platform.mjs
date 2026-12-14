@@ -66,14 +66,38 @@ export async function platform(page, host, capture) {
   await button("确认吊销").click();
   await see("已吊销");
   await capture("access");
-  await visit("channels");
-  await see("投递队列");
+  await notificationChannels(page, host);
   await visit("activity");
   await see("/v1/access/keys");
   await page.getByLabel("检索条件").fill("/v1/workflows");
   await button("检索").click();
   await see("/v1/workflows");
   await capture("activity");
+}
+
+export async function notificationChannels(page, host) {
+  const path = host + "/v1/channels*";
+  await page.route(path, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.Channels.push({
+      ID: "oncall",
+      Kind: "pagerduty",
+      Level: "critical",
+      Paused: false,
+      Version: 1,
+    });
+    await route.fulfill({ response, json: data });
+  });
+  try {
+    await page.goto(host + "/#channels");
+    await page.getByText("投递队列", { exact: true }).waitFor();
+    await page.getByText("PagerDuty · oncall", { exact: true }).waitFor();
+    await page.getByLabel("通知通道筛选").selectOption("oncall");
+    await page.getByText("仅严重告警 · 已启用", { exact: true }).waitFor();
+  } finally {
+    await page.unroute(path);
+  }
 }
 
 async function retryLostResponse(page, path, button) {

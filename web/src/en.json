@@ -482,7 +482,7 @@
   "正在读取通道…": "Loading channels…",
   "中继已启用": "Relay enabled",
   "中继未配置": "Relay not configured",
-  "通过部署密钥挂载飞书、企业微信、钉钉及邮件通道，控制台不接收目标地址和密钥。暂停仅阻止新事件入队。": "Mount Feishu, WeCom, DingTalk and email channels using deployment secrets. The console does not accept addresses or keys. Pausing only prevents new events from entering the queue.",
+  "通过部署密钥挂载飞书、企业微信、钉钉、PagerDuty 及邮件通道，控制台不接收目标地址和密钥。暂停仅阻止新事件入队。": "Mount Feishu, WeCom, DingTalk, PagerDuty and email channels using deployment secrets. The console does not accept addresses or keys. Pausing only prevents new events from entering the queue.",
   "仅严重告警": "Critical only",
   "全部告警": "All alerts",
   "已暂停": "Paused",

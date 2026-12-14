@@ -1,0 +1,22 @@
+[
+  {
+    "Tenant":"team","Scope":"chat-prod","ID":"incident","Kind":"pagerduty","Level":"critical",
+    "URL":"https://pager.invalid/v2/enqueue","Secret":"replace-with-integration-key",
+    "Address":"","From":"","To":"","User":"","Password":""
+  },
+  {
+    "Tenant":"team","Scope":"chat-prod","ID":"feishu","Kind":"feishu","Level":"",
+    "URL":"https://feishu.invalid/open-apis/bot/v2/hook/replace","Secret":"replace-with-signing-secret",
+    "Address":"","From":"","To":"","User":"","Password":""
+  },
+  {
+    "Tenant":"team","Scope":"chat-prod","ID":"dingtalk","Kind":"dingtalk","Level":"",
+    "URL":"https://ding.invalid/robot/send?access_token=replace","Secret":"replace-with-signing-secret",
+    "Address":"","From":"","To":"","User":"","Password":""
+  },
+  {
+    "Tenant":"team","Scope":"chat-prod","ID":"wecom","Kind":"wecom","Level":"critical",
+    "URL":"https://wecom.invalid/cgi-bin/webhook/send?key=replace","Secret":"",
+    "Address":"","From":"","To":"","User":"","Password":""
+  }
+]

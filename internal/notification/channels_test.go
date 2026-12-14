@@ -35,7 +35,7 @@ func TestFanoutStaysInScopeAndDetectsRejectedPayload(t *testing.T) {
 		t.Fatal(e, err)
 	}
 	for _, kind := range []string{"feishu", "dingtalk", "wecom"} {
-		if accepted(kind, strings.NewReader("{}")) || accepted(kind, strings.NewReader("{\"errcode\":1,\"code\":2}")) || !accepted(kind, strings.NewReader("{\"errcode\":0,\"code\":0}")) {
+		if accepted(kind, strings.NewReader("{}"), e.Events[0]) || accepted(kind, strings.NewReader("{\"errcode\":1,\"code\":2}"), e.Events[0]) || !accepted(kind, strings.NewReader("{\"errcode\":0,\"code\":0}"), e.Events[0]) {
 			t.Fatal(kind)
 		}
 		a.Kind = kind
