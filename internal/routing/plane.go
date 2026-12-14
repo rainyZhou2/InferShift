@@ -22,7 +22,8 @@ import (
 )
 
 type Regional struct {
-	Managed                              bool `json:",omitempty"`
+	ReadinessTimeoutMS                   int64 `json:",omitempty"`
+	Managed                              bool  `json:",omitempty"`
 	Domain, PlanID, Ingress, OperatorURI string
 	Slots, Queue                         int
 	Clients                              map[string]Client
@@ -72,6 +73,9 @@ func Origin(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && raw == "https://"+u.Host && u.User == nil && u.Opaque == ""
 }
 func (r Regional) valid() bool {
+	if r.ReadinessTimeoutMS < 0 || r.ReadinessTimeoutMS > 5000 {
+		return false
+	}
 	parts := strings.Split(r.Domain, "/")
 	if len(parts) != 3 || parts[2] != "" || !model.ID.MatchString(parts[0]) || !model.ID.MatchString(parts[1]) || !model.ID.MatchString(r.PlanID) || !model.ID.MatchString(r.Ingress) || r.Slots < 1 || r.Slots > 4096 || r.Queue < 0 || r.Queue > 1024 || len(r.Clients) == 0 || len(r.Backends) == 0 || len(r.Backends) > 1024 || r.OperatorURI == "" {
 		return false
@@ -219,12 +223,15 @@ func (p *Plane) recordHealth(path Path, ok bool) {
 			continue
 		}
 		if ok {
-			delete(p.breakers, id)
+			// An older in-flight completion cannot close a newly opened circuit.
+			if p.breakers[id].OpenUntil <= p.now().Unix() {
+				delete(p.breakers, id)
+			}
 			continue
 		}
 		b := p.breakers[id]
 		b.Failures++
-		if b.Failures >= 3 {
+		if b.Failures >= 3 || p.cfg.ReadinessTimeoutMS > 0 {
 			b.OpenUntil = p.now().Unix() + 30
 		}
 		p.breakers[id] = b
@@ -371,15 +378,22 @@ func (p *Plane) start(ctx context.Context, s *Snapshot, paths []Path, v *record,
 		maxPools = 3
 	}
 	exhausted := map[string]bool{}
+	seen := map[string]bool{}
+	unavailable := false
 	for _, path := range paths {
 		if exhausted[path.Pool] {
 			continue
 		}
-		if len(exhausted) >= maxPools {
-			break
+		if !seen[path.Pool] && len(seen) >= maxPools {
+			continue
+		}
+		seen[path.Pool] = true
+		if p.cfg.ReadinessTimeoutMS > 0 && !p.pathReady(ctx, s, path) {
+			unavailable = true
+			continue
 		}
 		p.bindTrace(&v.Trace, s, path)
-		if len(exhausted) > 0 {
+		if len(exhausted) > 0 || unavailable {
 			if err := p.save(ctx, *v); err != nil {
 				return Path{}, err
 			}
@@ -400,6 +414,9 @@ func (p *Plane) start(ctx context.Context, s *Snapshot, paths []Path, v *record,
 			v.Trace.DeclinedPools += ","
 		}
 		v.Trace.DeclinedPools += path.Pool
+	}
+	if unavailable && len(exhausted) == 0 {
+		return Path{}, model.Fail(503, "no-ready-route")
 	}
 	return Path{}, model.Fail(429, "grant-exhausted")
 }

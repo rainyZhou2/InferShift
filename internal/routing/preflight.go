@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"infershift/internal/control"
 	"infershift/internal/gateway"
@@ -106,6 +108,59 @@ func (p *Plane) coversPools(s *Snapshot, c Client, q Query, now int64, pools map
 	return len(weights) > 0
 }
 
+func (p *Plane) healthy(ctx context.Context, b Backend, digest string) bool {
+	req, err := http.NewRequestWithContext(ctx, "GET", b.URL+"/health", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := p.transport.RoundTrip(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if p.cfg.ReadinessTimeoutMS == 0 {
+		return resp.StatusCode >= 200 && resp.StatusCode < 300
+	}
+	h := resp.Header
+	matches := func(key, want string) bool { return len(h.Values(key)) == 1 && h.Get(key) == want }
+	if resp.StatusCode != 200 || !matches("X-InferShift-Warm", "ready") ||
+		!matches("X-Model-Version", b.Version) || !matches("X-Deployment-Revision", strconv.FormatInt(b.Revision, 10)) ||
+		digest != "" && !matches("X-Tokenizer-Digest", digest) ||
+		b.Chat != nil && !verifiedChat(h, b, digest) {
+		return false
+	}
+	n, err := io.Copy(io.Discard, io.LimitReader(resp.Body, 4097))
+	return err == nil && n <= 4096 && ctx.Err() == nil
+}
+
+// Only probe before START. Once generation may have begun, fail closed without replay.
+func (p *Plane) pathReady(ctx context.Context, s *Snapshot, path Path) bool {
+	probe, cancel := context.WithTimeout(ctx, time.Duration(p.cfg.ReadinessTimeoutMS)*time.Millisecond)
+	defer cancel()
+	for _, id := range []string{path.Target, path.Decode} {
+		if id == "" {
+			continue
+		}
+		p.mu.Lock()
+		open := p.breakers[id].OpenUntil > p.now().Unix()
+		p.mu.Unlock()
+		if open || probe.Err() != nil {
+			return false
+		}
+		var binding Trace
+		p.bindTrace(&binding, s, Path{Target: id})
+		b := p.cfg.Backends[id]
+		b.Revision = binding.Revision
+		if !p.healthy(probe, b, binding.TokenizerDigest) {
+			if ctx.Err() == nil {
+				p.recordHealth(Path{Target: id}, false)
+			}
+			return false
+		}
+	}
+	return ctx.Err() == nil
+}
+
 func (p *Plane) probe(ctx context.Context, v control.PathReport, snapshot *Snapshot) error {
 	var wg sync.WaitGroup
 	type probe struct {
@@ -122,18 +177,7 @@ func (p *Plane) probe(ctx context.Context, v control.PathReport, snapshot *Snaps
 	for range 8 {
 		wg.Go(func() {
 			for job := range jobs {
-				req, err := http.NewRequestWithContext(ctx, "GET", job.b.URL+"/health", nil)
-				if err != nil {
-					cancel()
-					return
-				}
-				resp, err := p.transport.RoundTrip(req)
-				if err != nil {
-					cancel()
-					return
-				}
-				resp.Body.Close()
-				if resp.StatusCode < 200 || resp.StatusCode >= 300 || job.b.Chat != nil && !p.catalogMatches(ctx, job.b, job.digest) {
+				if !p.healthy(ctx, job.b, job.digest) || job.b.Chat != nil && !p.catalogMatches(ctx, job.b, job.digest) {
 					cancel()
 					return
 				}

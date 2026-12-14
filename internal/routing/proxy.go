@@ -186,7 +186,7 @@ func (p *Plane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var started bool
 	if err != nil {
 		var fault *model.Fault
-		if errors.As(err, &fault) && fault.Code == "grant-exhausted" {
+		if errors.As(err, &fault) && (fault.Code == "grant-exhausted" || fault.Code == "no-ready-route") {
 			v.Trace.State = "REJECTED"
 			v.Trace.Reason = fault.Code
 		} else {

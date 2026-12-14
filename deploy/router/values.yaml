@@ -18,6 +18,8 @@ config:
     PlanID: follow
     Ingress: gw-b
     OperatorURI: spiffe://infershift/operations
+    # Opt in after every backend advertises a verified generation warmup on /health.
+    ReadinessTimeoutMS: 0
     Slots: 16
     Queue: 32
     Clients:

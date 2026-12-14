@@ -53,7 +53,7 @@ func readTerminal(tx *store.Tx, key, domain string, cutoff int64) (traceArchive,
 			return empty, nil
 		}
 	case "REJECTED":
-		if t.Reason != "grant-exhausted" {
+		if t.Reason != "grant-exhausted" && t.Reason != "no-ready-route" {
 			return empty, nil
 		}
 	case "RECONCILED":
