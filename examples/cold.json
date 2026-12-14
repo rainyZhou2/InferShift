@@ -1,0 +1,17 @@
+{
+  "kind": "Screen/v1",
+  "basis": "synthetic",
+  "lost_rps": 100,
+  "input_tokens": 4000,
+  "output_tokens": 160,
+  "attempt_factor": "1.25",
+  "shared_remaining_Bps": 1050000000,
+  "destinations": [
+    {"pool":"chat-b", "hit_floor":"0.20", "prefill_tps":120000, "decode_tps":9000,
+     "kv_free_bytes":36000000000, "kv_byte_seconds_per_attempt":800000000,
+     "wire_bytes_per_attempt":12000000},
+    {"pool":"chat-c", "hit_floor":"0", "prefill_tps":220000, "decode_tps":8000,
+     "kv_free_bytes":36000000000, "kv_byte_seconds_per_attempt":600000000,
+     "wire_bytes_per_attempt":12000000}
+  ]
+}

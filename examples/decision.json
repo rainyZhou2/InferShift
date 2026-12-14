@@ -1,0 +1,104 @@
+{
+  "requestId": "dr-001",
+  "scope": "chat-prod",
+  "mode": "Advisory",
+  "snapshot": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "policy": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "calibration": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "planId": "plan-001",
+  "verdict": "CANDIDATE",
+  "proof": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "validUntil": "2026-12-13T03:03:00Z",
+  "reasons": [
+    "illustrative-only"
+  ],
+  "steps": [
+    {
+      "offsetSec": 0,
+      "holdSec": 90,
+      "limits": [
+        {
+          "pool": "chat-b",
+          "ingress": "edge-b",
+          "trafficClass": "interactive",
+          "incrementRps": 6,
+          "burstRequests": 0,
+          "maxInFlight": 24,
+          "retryRps": 0,
+          "bottleneck": "PREFILL"
+        },
+        {
+          "pool": "chat-c",
+          "ingress": "edge-c",
+          "trafficClass": "interactive",
+          "incrementRps": 8,
+          "burstRequests": 0,
+          "maxInFlight": 32,
+          "retryRps": 0,
+          "bottleneck": "DECODE"
+        }
+      ],
+      "unassignedRps": 86,
+      "advanceWhen": "three-healthy-windows",
+      "stopWhen": "protect-local"
+    },
+    {
+      "offsetSec": 90,
+      "holdSec": 90,
+      "limits": [
+        {
+          "pool": "chat-b",
+          "ingress": "edge-b",
+          "trafficClass": "interactive",
+          "incrementRps": 15,
+          "burstRequests": 0,
+          "maxInFlight": 60,
+          "retryRps": 0,
+          "bottleneck": "PREFILL"
+        },
+        {
+          "pool": "chat-c",
+          "ingress": "edge-c",
+          "trafficClass": "interactive",
+          "incrementRps": 20,
+          "burstRequests": 0,
+          "maxInFlight": 80,
+          "retryRps": 0,
+          "bottleneck": "DECODE"
+        }
+      ],
+      "unassignedRps": 65,
+      "advanceWhen": "three-healthy-windows",
+      "stopWhen": "protect-local"
+    },
+    {
+      "offsetSec": 180,
+      "holdSec": 90,
+      "limits": [
+        {
+          "pool": "chat-b",
+          "ingress": "edge-b",
+          "trafficClass": "interactive",
+          "incrementRps": 24,
+          "burstRequests": 0,
+          "maxInFlight": 96,
+          "retryRps": 0,
+          "bottleneck": "PREFILL"
+        },
+        {
+          "pool": "chat-c",
+          "ingress": "edge-c",
+          "trafficClass": "interactive",
+          "incrementRps": 32,
+          "burstRequests": 0,
+          "maxInFlight": 128,
+          "retryRps": 0,
+          "bottleneck": "DECODE"
+        }
+      ],
+      "unassignedRps": 44,
+      "advanceWhen": "three-healthy-windows",
+      "stopWhen": "protect-local"
+    }
+  ]
+}

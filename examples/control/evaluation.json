@@ -1,0 +1,14 @@
+{
+  "requestId": "dr-001",
+  "scope": "chat-prod",
+  "snapshot": "sha256:a91e995bd551079c15109efa7e8cf99cf35274f8f2472b45f4cac3b23bdc91f2",
+  "policy": "sha256:27db4959db994ba527c1c6402a042d379c88cb91a329fe01d1b38df59f6fcf53",
+  "calibration": "sha256:dd491e874b68327ac079a57e3ce930fc08da5faf070d5c07b909a53e15f7b61b",
+  "failedDomains": [
+    "idc-a"
+  ],
+  "demandRps": 100,
+  "horizonSec": 300,
+  "mode": "Replay",
+  "seed": 42
+}

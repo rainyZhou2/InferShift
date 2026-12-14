@@ -1,0 +1,1529 @@
+openapi: 3.1.0
+info:
+  title: InferShift compute API
+  version: 1.0.0-rc.7
+security:
+- mtls: []
+  bearer: []
+paths:
+  /v1/compute:
+    get:
+      operationId: getComputeDashboard
+      description: Allowed roles are operator, sre, auditor, approver, automation.
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/agent/{id}:
+    get:
+      operationId: getComputeAssignment
+      description: Allowed roles are observer.
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          $ref: '#/components/schemas/ID'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/inventory/{id}:
+    get:
+      operationId: getComputeInventory
+      description: Allowed roles are operator, sre, auditor, approver, automation.
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          $ref: '#/components/schemas/ID'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Inventory'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/permits:
+    get:
+      operationId: listComputePermits
+      description: Operator only. Includes approved bindings awaiting first agent registration.
+      parameters:
+      - in: query
+        name: after
+        schema: {$ref: '#/components/schemas/ID'}
+      responses:
+        '200':
+          description: Up to 64 discovery permits in this domain.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [Items, Next]
+                properties:
+                  Items:
+                    type: array
+                    maxItems: 64
+                    items: {$ref: '#/components/schemas/Permit'}
+                  Next: {type: string}
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+    post:
+      operationId: submitComputePermit
+      description: Allowed roles are operator.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Permit'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/enroll:
+    post:
+      operationId: submitComputeEnrollment
+      description: Allowed roles are observer.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Enrollment'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/growth:
+    post:
+      operationId: submitComputeGrowth
+      description: Reserve a single conditional replica increase or resolve it with the same object UID and a changed resourceVersion. Allowed roles are observer.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Growth'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/windows:
+    post:
+      operationId: submitComputeWindow
+      description: Allowed roles are observer.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WindowReport'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/placements:
+    post:
+      operationId: previewComputeSchedule
+      description: Allowed roles are operator.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewRequest'
+      responses:
+        '200':
+          description: Read-only placement proposal with no reservations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulePlan'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/schedules:
+    post:
+      operationId: submitComputeSchedule
+      description: Allowed roles are operator.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleRequest'
+      responses:
+        '200':
+          description: Batch reserved atomically. Every new deployment starts with zero weight.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/model-archives:
+    post:
+      operationId: submitComputeModelArchive
+      description: Allowed roles are operator.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelArchive'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/history:
+    get:
+      operationId: getComputeHistory
+      description: Allowed roles are operator, sre, auditor, approver, automation.
+      parameters:
+      - in: query
+        name: after
+        schema:
+          type: string
+          description: Cursor returned in the previous page's Next field.
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryPage'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/inventory:
+    post:
+      operationId: submitComputeInventory
+      description: Allowed roles are observer.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Inventory'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/models:
+    post:
+      operationId: submitComputePublication
+      description: Allowed roles are operator.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Publication'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/deployments:
+    post:
+      operationId: submitComputeDeployment
+      description: Allowed roles are operator.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Deployment'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+  /v1/compute/changes:
+    post:
+      operationId: submitComputeMutation
+      description: Allowed roles are operator.
+      parameters:
+      - $ref: '#/components/parameters/Key'
+      - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Mutation'
+      responses:
+        '200':
+          description: Stored resource or readback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: ./error.schema.json
+components:
+  parameters:
+    Key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        $ref: '#/components/schemas/ID'
+    Version:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: ^"[0-9]+"$
+  securitySchemes:
+    mtls:
+      type: mutualTLS
+    bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    ID:
+      type: string
+      pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+    Config:
+      type: object
+      additionalProperties: false
+      required:
+      - ID
+      - Name
+      - Region
+      - Pool
+      - Engine
+      - Source
+      - LatE3
+      - LonE3
+      properties:
+        ID:
+          $ref: '#/components/schemas/ID'
+        Name:
+          type: string
+        Region:
+          $ref: '#/components/schemas/ID'
+        Pool:
+          $ref: '#/components/schemas/ID'
+        Engine:
+          type: string
+          enum:
+          - vllm
+          - sglang
+          - trt-llm
+          - dynamo
+          - llm-d
+          - custom
+        Source:
+          $ref: '#/components/schemas/ID'
+        LatE3:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        LonE3:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Rules:
+      type: object
+      additionalProperties: false
+      required:
+      - Util
+      - KV
+      - TTFT
+      - TPOT
+      properties:
+        Util:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        KV:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        TTFT:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        TPOT:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Artifact:
+      type: object
+      dependentRequired:
+        RuntimeVersion: [WeightsDigest, TokenizerDigest]
+        WeightsDigest: [RuntimeVersion, TokenizerDigest]
+        TokenizerDigest: [RuntimeVersion, WeightsDigest]
+      additionalProperties: false
+      required:
+      - Model
+      - Version
+      - Engine
+      - Image
+      properties:
+        WeightsDigest: {$ref: '#/components/schemas/SHA256'}
+        TokenizerDigest: {$ref: '#/components/schemas/SHA256'}
+        RuntimeVersion: {type: string, minLength: 1, maxLength: 64}
+        Model:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: string
+        Engine:
+          type: string
+          enum:
+          - vllm
+          - sglang
+          - trt-llm
+          - dynamo
+          - llm-d
+          - custom
+        Image:
+          type: string
+          maxLength: 512
+          pattern: '@sha256:[a-f0-9]{64}$'
+    Scaling:
+      type: object
+      dependentRequired:
+        PrewarmAt: [PrewarmUntil, PrewarmReplicas]
+        PrewarmUntil: [PrewarmAt, PrewarmReplicas]
+        PrewarmReplicas: [PrewarmAt, PrewarmUntil]
+      additionalProperties: false
+      required:
+      - Min
+      - Max
+      - TargetQueue
+      - CooldownSec
+      properties:
+        TargetActive: {type: integer, minimum: 1, maximum: 1000000}
+        MaxStep: {type: integer, minimum: 1, maximum: 256}
+        Priority: {type: integer, minimum: 1, maximum: 100}
+        PrewarmAt: {type: integer, minimum: 1, description: Inclusive start in Unix seconds.}
+        PrewarmUntil: {type: integer, minimum: 1, description: Exclusive end in Unix seconds.}
+        PrewarmReplicas: {type: integer, minimum: 1, maximum: 256}
+        Min:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Max:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        TargetQueue:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        CooldownSec:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Spec:
+      type: object
+      allOf:
+      - if: {required: [MIG]}
+        then:
+          properties: {Parallel: {const: 1}}
+          not: {anyOf: [{required: [NodesPerReplica]}, {required: [Topology]}]}
+      additionalProperties: false
+      required:
+      - ID
+      - Cluster
+      - Model
+      - Version
+      - Stage
+      - SKU
+      - Parallel
+      - Replicas
+      - Auto
+      properties:
+        MIG: {$ref: '#/components/schemas/MIG'}
+        Zone: {type: string, minLength: 1, maxLength: 63}
+        Topology: {enum: [NUMA, NVLINK, NUMA_NVLINK]}
+        MinMemoryMiB: {type: integer, minimum: 1, maximum: 67108864}
+        MinReadySec: {type: integer, minimum: 1, maximum: 86400}
+        Pack: {const: true}
+        NodesPerReplica:
+          type: integer
+          minimum: 2
+          maximum: 8
+          description: Omit for a single host. Distributed groups allow one replica and no autoscaling. Parallel must divide evenly across nodes.
+        ID:
+          $ref: '#/components/schemas/ID'
+        Cluster:
+          $ref: '#/components/schemas/ID'
+        Model:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: string
+        Stage:
+          type: string
+          enum:
+          - unified
+          - prefill
+          - decode
+        SKU:
+          type: string
+        Parallel:
+          type: integer
+          minimum: 1
+          maximum: 64
+        Replicas:
+          type: integer
+          minimum: 0
+          maximum: 256
+        Auto:
+          $ref: '#/components/schemas/Scaling'
+    Intent:
+      type: object
+      additionalProperties: false
+      required:
+      - Spec
+      - Artifact
+      - Pool
+      - Generation
+      properties:
+        Hosts: {$ref: '#/components/schemas/Hosts'}
+        Cancel:
+          type: boolean
+          description: Fenced cancellation. Only valid with zero replicas.
+        Spec:
+          $ref: '#/components/schemas/Spec'
+        Artifact:
+          $ref: '#/components/schemas/Artifact'
+        Pool:
+          $ref: '#/components/schemas/ID'
+        Generation:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Assignment:
+      type: object
+      additionalProperties: false
+      required:
+      - Generation
+      - UID
+      - Pool
+      - State
+      - Intents
+      - Reserved
+      properties:
+        PodHosts:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: {type: integer, minimum: 1, maximum: 256}
+        DeviceHash: {$ref: '#/components/schemas/SHA256'}
+        Pending:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/Growth'}
+        DrainPending: {type: boolean}
+        Revisions:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        Changed:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        Weights:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        Reserved:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 16384
+        Generation:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        UID:
+          $ref: '#/components/schemas/ID'
+        Pool:
+          $ref: '#/components/schemas/ID'
+        State:
+          type: string
+        Intents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Intent'
+    Device:
+      type: object
+      additionalProperties: false
+      required:
+      - UUID
+      - SKU
+      - NUMA
+      - MIG
+      - Parent
+      - NVLink
+      - MemoryMiB
+      - UsedMiB
+      - Util
+      - Healthy
+      properties:
+        UUID:
+          type: string
+        SKU:
+          type: string
+        NUMA:
+          type: string
+        MIG:
+          type: string
+        Parent:
+          type: string
+        NVLink:
+          type: array
+          items:
+            type: string
+        MemoryMiB:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        UsedMiB:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Util:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Healthy:
+          type: boolean
+    Node:
+      type: object
+      additionalProperties: false
+      required:
+      - UID
+      - Name
+      - Zone
+      - Ready
+      - GPUs
+      - Devices
+      - DevicesAt
+      properties:
+        MIGAllocatable:
+          type: object
+          propertyNames: {$ref: '#/components/schemas/MIG'}
+          additionalProperties: {type: integer, minimum: 0, maximum: 256}
+        Product:
+          type: string
+        DevicesAt:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        UID:
+          type: string
+        Name:
+          type: string
+        Zone:
+          type: string
+        Ready:
+          type: boolean
+        GPUs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+    Readback:
+      type: object
+      additionalProperties: false
+      required:
+      - ID
+      - Digest
+      - Issue
+      - Generation
+      - Ready
+      - Actual
+      - Active
+      - Queue
+      - Warm
+      - Measured
+      properties:
+        PodHosts:
+          type: object
+          maxProperties: 256
+          additionalProperties: {type: integer, minimum: 1, maximum: 256}
+        WeightsDigest: {$ref: '#/components/schemas/SHA256'}
+        TokenizerDigest: {$ref: '#/components/schemas/SHA256'}
+        VerifiedRanks: {type: integer, minimum: 1, maximum: 8}
+        RuntimeVersion:
+          type: string
+        Cleanup:
+          type: string
+          enum: [ABSENT, STOPPED]
+        ID:
+          $ref: '#/components/schemas/ID'
+        Digest:
+          type: string
+        Issue:
+          type: string
+        Generation:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Ready:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Actual:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Active:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Queue:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Warm:
+          type: boolean
+        Measured:
+          type: boolean
+    Hardware:
+      type: object
+      additionalProperties: false
+      required:
+      - SKU
+      - MemoryMiB
+      - GPUs
+      - Reserved
+      - Bins
+      properties:
+        MIG: {$ref: '#/components/schemas/MIG'}
+        Hosts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [Name, Zone, Units, MemoryMiB, NUMA, NVLink]
+            properties:
+              Name: {type: string}
+              Zone: {type: string}
+              Units: {type: integer, minimum: 1, maximum: 256}
+              MemoryMiB: {type: integer, minimum: 1}
+              NUMA: {type: boolean}
+              NVLink: {type: boolean}
+        PlacementBlocked: {type: boolean}
+        FreeBins:
+          type: array
+          items: {type: integer, minimum: 0, maximum: 256}
+        SKU:
+          type: string
+        MemoryMiB:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        GPUs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Reserved:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Bins:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+    Release:
+      type: object
+      additionalProperties: false
+      required:
+      - Spec
+      - Artifact
+      - Pool
+      - Generation
+      - Version
+      - Reserved
+      - Weight
+      - Changed
+      - ScaledAt
+      - IdleWindows
+      - HealthySince
+      - Prior
+      - State
+      - Service
+      - Observed
+      properties:
+        Hosts: {$ref: '#/components/schemas/Hosts'}
+        Source: {$ref: '#/components/schemas/ID'}
+        SourceGeneration: {type: integer, minimum: 1}
+        PriorRevision:
+          type: integer
+          minimum: 1
+        Criteria:
+          $ref: '#/components/schemas/PromotionCriteria'
+        Cancel:
+          type: boolean
+        Frozen:
+          type: boolean
+        Spec:
+          $ref: '#/components/schemas/Spec'
+        Artifact:
+          $ref: '#/components/schemas/Artifact'
+        Pool:
+          $ref: '#/components/schemas/ID'
+        Generation:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Reserved:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Weight:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Changed:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        ScaledAt:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        IdleWindows:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        HealthySince:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Prior:
+          type: string
+        State:
+          type: string
+        Service:
+          type: string
+        Observed:
+          $ref: '#/components/schemas/Readback'
+    Snapshot:
+      type: object
+      additionalProperties: false
+      required:
+      - Cluster
+      - UID
+      - Source
+      - Generation
+      - At
+      - Nodes
+      - GPUs
+      - Healthy
+      - UsedMiB
+      - MemoryMiB
+      - Hardware
+      - Releases
+      - DeviceUntil
+      properties:
+        ScalePlans:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ID, Reason, Current, Desired]
+            properties:
+              ID: {$ref: '#/components/schemas/ID'}
+              Reason: {enum: [HOLD, STABLE, COOLDOWN, WAIT_READY, ACTIVE, QUEUE, PREWARM, IDLE]}
+              Current: {type: integer, minimum: 0, maximum: 256}
+              Desired: {type: integer, minimum: 0, maximum: 256}
+        DeviceHash: {$ref: '#/components/schemas/SHA256'}
+        Pending:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/Growth'}
+        DeviceConflict: {type: boolean}
+        OwnerEpoch: {type: integer, minimum: 1}
+        Principals:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/Principal'}
+        Site:
+          $ref: '#/components/schemas/Site'
+        Windows:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/DeploymentWindow'
+        DeviceUntil:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Cluster:
+          $ref: '#/components/schemas/ID'
+        UID:
+          $ref: '#/components/schemas/ID'
+        Source:
+          $ref: '#/components/schemas/ID'
+        Generation:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        At:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Nodes:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        GPUs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Healthy:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        UsedMiB:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        MemoryMiB:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Hardware:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hardware'
+        Releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/Release'
+    Profile:
+      type: object
+      additionalProperties: false
+      required:
+      - Name
+      - Title
+      - Waiting
+      - Running
+      - Entrypoint
+      properties:
+        Name:
+          type: string
+          enum:
+          - vllm
+          - sglang
+          - trt-llm
+          - dynamo
+          - llm-d
+          - custom
+        Title:
+          type: string
+        Waiting:
+          type: string
+        Running:
+          type: string
+        Entrypoint:
+          type: string
+    Dashboard:
+      type: object
+      additionalProperties: false
+      required:
+      - Clusters
+      - Artifacts
+      - Engines
+      - UsedGPUs
+      - QuotaGPUs
+      - Freshness
+      properties:
+        Clusters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Snapshot'
+        Artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artifact'
+        Engines:
+          type: array
+          items:
+            $ref: '#/components/schemas/Profile'
+        UsedGPUs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        QuotaGPUs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Freshness:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Result:
+      type: object
+      additionalProperties: false
+      required:
+      - ID
+      - State
+      - Version
+      properties:
+        ID:
+          $ref: '#/components/schemas/ID'
+        State:
+          type: string
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    Permit:
+      type: object
+      additionalProperties: false
+      required:
+      - RequestID
+      - Version
+      - UID
+      - Config
+      - Rules
+      properties:
+        Cloud: {$ref: '#/components/schemas/ID'}
+        RequestID:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        UID:
+          $ref: '#/components/schemas/ID'
+        Config:
+          $ref: '#/components/schemas/Config'
+        Rules:
+          $ref: '#/components/schemas/Rules'
+    Enrollment:
+      type: object
+      additionalProperties: false
+      required:
+      - RequestID
+      - Version
+      - Cluster
+      - UID
+      properties:
+        RequestID:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Cluster:
+          $ref: '#/components/schemas/ID'
+        UID:
+          $ref: '#/components/schemas/ID'
+    Inventory:
+      type: object
+      additionalProperties: false
+      required:
+      - RequestID
+      - Version
+      - UID
+      - Cluster
+      - At
+      - Nodes
+      - Readbacks
+      properties:
+        Site:
+          $ref: '#/components/schemas/Site'
+        RequestID:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        UID:
+          $ref: '#/components/schemas/ID'
+        Cluster:
+          $ref: '#/components/schemas/ID'
+        At:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Node'
+        Readbacks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Readback'
+    Publication:
+      type: object
+      additionalProperties: false
+      required:
+      - RequestID
+      - Version
+      - Artifact
+      properties:
+        RequestID:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Artifact:
+          $ref: '#/components/schemas/Artifact'
+    Deployment:
+      type: object
+      additionalProperties: false
+      required:
+      - RequestID
+      - Version
+      - ClusterGeneration
+      - Spec
+      properties:
+        ClusterGeneration:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        RequestID:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Spec:
+          $ref: '#/components/schemas/Spec'
+    Mutation:
+      type: object
+      allOf:
+      - if:
+          properties:
+            Action: {enum: [CANARY, PREPARE]}
+        then:
+          required: [Peer, PeerVersion, Criteria]
+        else:
+          if:
+            properties:
+              Action: {const: COMPLETE_MOVE}
+          then:
+            required: [Peer, PeerVersion]
+            not: {required: [Criteria]}
+          else:
+            not:
+              anyOf:
+              - required: [Peer]
+              - required: [PeerVersion]
+              - required: [Criteria]
+      additionalProperties: false
+      required:
+      - RequestID
+      - Version
+      - ID
+      - Action
+      - Value
+      properties:
+        Peer:
+          $ref: '#/components/schemas/ID'
+        PeerVersion:
+          type: integer
+          minimum: 1
+        Criteria:
+          $ref: '#/components/schemas/PromotionCriteria'
+        RequestID:
+          $ref: '#/components/schemas/ID'
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        ID:
+          $ref: '#/components/schemas/ID'
+        Action:
+          type: string
+          enum:
+          - SCALE
+          - CANARY
+          - PROMOTE
+          - ROLLBACK
+          - DRAIN
+          - CANCEL
+          - ABORT
+          - RESUME
+          - RESTORE
+          - PREPARE
+          - BLUE_GREEN
+          - ARCHIVE
+          - COMPLETE_MOVE
+        Value:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+    PromotionCriteria:
+      type: object
+      additionalProperties: false
+      required: [MinRequests, MaxErrorBPS, MinJointBPS]
+      properties:
+        MinRequests: {type: integer, minimum: 1, maximum: 1000000000}
+        MaxErrorBPS: {type: integer, minimum: 0, maximum: 9999}
+        MinJointBPS: {type: integer, minimum: 1, maximum: 10000}
+    DeploymentWindow:
+      type: object
+      additionalProperties: false
+      description: Non-overlapping client evidence for one release revision over 30 to 300 seconds. Until is exclusive.
+      required: [ID, Revision, From, Until, GroupRequests, Requests, Errors, Joint]
+      properties:
+        ID: {$ref: '#/components/schemas/ID'}
+        Revision: {type: integer, minimum: 1}
+        From: {type: integer, minimum: 1}
+        Until: {type: integer, minimum: 1}
+        GroupRequests: {type: integer, minimum: 0, maximum: 1000000000}
+        Requests: {type: integer, minimum: 0, maximum: 1000000000}
+        Errors: {type: integer, minimum: 0, maximum: 1000000000}
+        Joint: {type: integer, minimum: 0, maximum: 1000000000}
+    WindowReport:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Version, Cluster, Window]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Version: {type: integer, minimum: 1, description: Cluster generation}
+        Cluster: {$ref: '#/components/schemas/ID'}
+        Window: {$ref: '#/components/schemas/DeploymentWindow'}
+    ModelArchive:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Version, Model, ArtifactVersion]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Version: {type: integer, const: 1}
+        Model: {$ref: '#/components/schemas/ID'}
+        ArtifactVersion: {type: string}
+    HistoryPage:
+      type: object
+      additionalProperties: false
+      required: [Items, Next]
+      properties:
+        Items:
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/ArchiveRecord'
+        Next: {type: string}
+    ArchiveRecord:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Kind, Actor, At, Digest, Artifact]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Kind: {type: string, enum: [MODEL, DEPLOYMENT]}
+        Actor: {type: string}
+        At: {type: integer, minimum: 1}
+        Digest: {type: string}
+        Artifact: {$ref: '#/components/schemas/Artifact'}
+        Deployment: {$ref: '#/components/schemas/Release'}
+        Window: {$ref: '#/components/schemas/DeploymentWindow'}
+    Site:
+      type: object
+      additionalProperties: false
+      required: [Schema, Apply]
+      properties:
+        Schema: {type: integer, const: 1}
+        Apply: {type: boolean}
+        Images:
+          type: array
+          uniqueItems: true
+          maxItems: 128
+          items: {type: string}
+        Runtimes:
+          type: array
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/Runtime'
+    Runtime:
+      type: object
+      additionalProperties: false
+      required: [Engine, Version, Image, Stages, Handoff]
+      properties:
+        WeightsDigest: {$ref: '#/components/schemas/SHA256'}
+        TokenizerDigest: {$ref: '#/components/schemas/SHA256'}
+        MaxNodes: {type: integer, minimum: 2, maximum: 8}
+        Engine: {type: string}
+        Version: {type: string}
+        Image: {type: string}
+        Stages:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items: {type: string, enum: [unified, prefill, decode]}
+        Handoff: {type: boolean}
+    SHA256:
+      type: string
+      pattern: '^sha256:[a-f0-9]{64}$'
+    Principal:
+      type: object
+      additionalProperties: false
+      required: [ID, Version, Image, State, Changed]
+      properties:
+        ID: {$ref: '#/components/schemas/ID'}
+        Version: {type: string}
+        Image: {type: string}
+        State: {enum: [ACTIVE, DRAINED, FROZEN]}
+        Changed: {type: integer}
+    Growth:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Version, Cluster, UID, ID, Digest, DeviceHash, ObjectUID, ResourceVersion]
+      dependentRequired:
+        Ticket: [ReadVersion]
+        ReadVersion: [Ticket]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Version: {type: integer, minimum: 1}
+        Cluster: {$ref: '#/components/schemas/ID'}
+        UID: {$ref: '#/components/schemas/ID'}
+        ID: {$ref: '#/components/schemas/ID'}
+        Digest: {$ref: '#/components/schemas/SHA256'}
+        DeviceHash: {$ref: '#/components/schemas/SHA256'}
+        ObjectUID: {type: string, minLength: 1, maxLength: 128}
+        ResourceVersion: {type: string, minLength: 1, maxLength: 128}
+        Ticket: {$ref: '#/components/schemas/ID'}
+        ReadVersion: {type: string, minLength: 1, maxLength: 128}
+
+    MIG:
+      type: string
+      pattern: '^[1-9][0-9]*g\.[1-9][0-9]*gb$'
+      maxLength: 59
+    Hosts:
+      type: array
+      minItems: 1
+      maxItems: 256
+      uniqueItems: true
+      items: {type: string, minLength: 1}
+    Jobs:
+      type: array
+      minItems: 1
+      maxItems: 8
+      items:
+        type: object
+        additionalProperties: false
+        required: [Spec]
+        dependentRequired:
+          Source: [SourceVersion]
+          SourceVersion: [Source]
+          Compact: [Source, SourceVersion]
+        properties:
+          Spec: {$ref: '#/components/schemas/Spec'}
+          Source: {$ref: '#/components/schemas/ID'}
+          SourceVersion: {type: integer, minimum: 1}
+          Compact: {type: boolean, const: true, description: 单项同型号异机整理，须增加释放后的最大连续空位}
+          Priority: {type: integer, minimum: 1, maximum: 100}
+          Alternatives:
+            type: array
+            minItems: 1
+            maxItems: 15
+            items:
+              type: object
+              additionalProperties: false
+              required: [Cluster, SKU]
+              properties:
+                Cluster: {$ref: '#/components/schemas/ID'}
+                SKU: {type: string, minLength: 1, maxLength: 63}
+    PreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Version, Jobs]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Version: {const: 0}
+        Jobs: {$ref: '#/components/schemas/Jobs'}
+    ScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Version, Jobs, Digest]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Version: {const: 0}
+        Jobs: {$ref: '#/components/schemas/Jobs'}
+        Digest: {$ref: '#/components/schemas/SHA256'}
+    SchedulePlan:
+      type: object
+      additionalProperties: false
+      required: [Digest, Placements, Units]
+      properties:
+        Digest: {$ref: '#/components/schemas/SHA256'}
+        Units: {type: integer, minimum: 1}
+        Placements:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [Spec, Hosts, ClusterGeneration, DeviceHash, LargestBefore, LargestAfter, Fragments]
+            properties:
+              Spec: {$ref: '#/components/schemas/Spec'}
+              Hosts: {$ref: '#/components/schemas/Hosts'}
+              ClusterGeneration: {type: integer, minimum: 1}
+              DeviceHash: {$ref: '#/components/schemas/SHA256'}
+              Source: {$ref: '#/components/schemas/ID'}
+              SourceGeneration: {type: integer, minimum: 1}
+              LargestBefore: {type: integer, minimum: 0}
+              LargestAfter: {type: integer, minimum: 0}
+              LargestAfterRelease: {type: integer, minimum: 1}
+              Fragments: {type: integer, minimum: 0}

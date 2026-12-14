@@ -1,0 +1,14 @@
+{
+  "requestId": "dr-001",
+  "scope": "chat-prod",
+  "snapshot": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "policy": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "calibration": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "failedDomains": [
+    "idc-a"
+  ],
+  "demandRps": 100,
+  "horizonSec": 300,
+  "mode": "Advisory",
+  "seed": 42
+}

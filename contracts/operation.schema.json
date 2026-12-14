@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "operation",
+  "type": "object",
+  "required": [
+    "operationId",
+    "resourceVersion",
+    "state",
+    "evidence"
+  ],
+  "properties": {
+    "operationId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "resourceVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "PROPOSED",
+        "APPROVED",
+        "RESERVED",
+        "APPLYING",
+        "VERIFYING",
+        "COMMITTED",
+        "HOLD",
+        "COMPENSATING",
+        "REVOKED",
+        "EXPIRED",
+        "FAILED",
+        "UNKNOWN",
+        "BLOCKED"
+      ]
+    },
+    "evidence": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  },
+  "additionalProperties": false
+}

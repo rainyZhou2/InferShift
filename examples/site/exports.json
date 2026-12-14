@@ -1,0 +1,9 @@
+{
+  "tenant":"team","scope":"chat",
+  "control":{"endpoint":"https://control.invalid:8443","clusters":["east"],"hours":1,"activity":true},
+  "targets":{
+    "clickhouse":{"endpoint":"https://warehouse.invalid:8443","table":"analytics.infershift"},
+    "s3":{"endpoint":"https://storage.invalid","bucket":"evidence-copies","region":"us-east-1"},
+    "kafka":{"endpoint":"https://kafka-rest.invalid","topic":"site-telemetry"}
+  }
+}

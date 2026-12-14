@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Offline partition planning",
+  "description": "Frozen input for cmd/scale, its report, or a simulated-day report. The planner verifies digests, ownership, dependency closure, resource conservation and mode in addition to this structural schema.",
+  "oneOf": [
+    {"$ref":"#/$defs/input"},
+    {"$ref":"#/$defs/report"},
+    {"$ref":"#/$defs/day"}
+  ],
+  "$defs": {
+    "id": {"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,62}$"},
+    "digest": {"type":"string","pattern":"^sha256:[0-9a-f]{64}$"},
+    "units": {"type":"integer","minimum":0,"maximum":9007199254740991},
+    "counters": {"type":"object","additionalProperties":{"$ref":"#/$defs/units"}},
+    "balance": {
+      "type":"object","additionalProperties":false,
+      "required":["Ceiling","Used"],
+      "properties":{
+        "Partition":{"$ref":"#/$defs/digest"},
+        "Share":{"$ref":"#/$defs/units"},
+        "Ceiling":{"$ref":"#/$defs/units"},
+        "Used":{"$ref":"#/$defs/units"}
+      }
+    },
+    "input": {
+      "type":"object","additionalProperties":false,
+      "required":["Bundle","Request","Existing","Shares"],
+      "properties":{
+        "Bundle":{
+          "type":"object","additionalProperties":false,
+          "required":["Tenant","Scope","Snapshot","Policy","Calibration"],
+          "properties":{
+            "Tenant":{"$ref":"#/$defs/id"},
+            "Scope":{"$ref":"#/$defs/id"},
+            "Snapshot":{
+              "type":"object",
+              "required":["Baseline","Sources","Revision","AsOf","SkewMS","UpstreamRPS","Complete","SourceLost","ColdFallback","Graph","Resources","Pools","Scenarios"],
+              "properties":{
+                "Baseline":{"$ref":"#/$defs/digest"},
+                "Sources":{"type":"object","minProperties":1,"maxProperties":6000,"additionalProperties":{
+                  "type":"object","required":["Cluster","Binding","Digest","Generation","Sequence","Watermark"]
+                }},
+                "Complete":{"const":true},
+                "Graph":{"type":"object","minProperties":1,"maxProperties":500000,"additionalProperties":{"type":"array","items":{"$ref":"#/$defs/id"}}},
+                "Pools":{"type":"array","minItems":1,"maxItems":6000,"items":{
+                  "type":"object","required":["ID","Ingress","Zone","Model","Adapter","Key","Config","Healthy","Warm","Canary","Resources","Prefix"]
+                }},
+                "Resources":{"type":"object","minProperties":4,"additionalProperties":{
+                  "type":"object","required":["Kind","Capacity","Protected","Pending","Backlog"],
+                  "properties":{"Partition":{"$ref":"#/$defs/digest"},"Kind":{"enum":["PREFILL","DECODE","LINK","KV","JOINT"]}}
+                }},
+                "Scenarios":{"type":"array","minItems":1,"maxItems":32}
+              }
+            },
+            "Policy":{"type":"object","required":["Revision","AgeSec","MaxSkewMS","HoldSec","TTFTms","TPOTms","MinSamples","MaxRPS","Guarded","Classes"]},
+            "Calibration":{"type":"object","required":["Binding","Revision","Until","Profiles"],"properties":{"Binding":{"$ref":"#/$defs/digest"}}}
+          }
+        },
+        "Request":{
+          "type":"object","additionalProperties":false,
+          "required":["requestId","scope","snapshot","policy","calibration","failedDomains","demandRps","horizonSec","mode","seed"],
+          "properties":{
+            "requestId":{"$ref":"#/$defs/id"},
+            "scope":{"$ref":"#/$defs/id"},
+            "snapshot":{"$ref":"#/$defs/digest"},
+            "policy":{"$ref":"#/$defs/digest"},
+            "calibration":{"$ref":"#/$defs/digest"},
+            "failedDomains":{"type":"array","minItems":1,"maxItems":64,"uniqueItems":true,"items":{"$ref":"#/$defs/id"}},
+            "demandRps":{"type":"integer","minimum":1,"maximum":9007199254740991},
+            "horizonSec":{"type":"integer","minimum":1,"maximum":3600},
+            "mode":{"enum":["Replay","Advisory"]},
+            "seed":{"type":"integer","minimum":0,"maximum":2147483647}
+          }
+        },
+        "Existing":{"type":"object","minProperties":2,"additionalProperties":{"$ref":"#/$defs/balance"}},
+        "Shares":{"type":"object","additionalProperties":{
+          "type":"object","minProperties":1,"maxProperties":256,"propertyNames":{"$ref":"#/$defs/id"},
+          "additionalProperties":{"allOf":[{"$ref":"#/$defs/balance"},{"required":["Partition"]}]}
+        }}
+      }
+    },
+    "shape": {
+      "type":"object","required":["Regions","Clusters","Pools","GPUs","Requests"],
+      "additionalProperties":{"type":"integer","minimum":1}
+    },
+    "report":{
+      "type":"object",
+      "required":["Status","PhysicalGPUs","Workers","Samples","Shards","EligiblePools","DemandRPS","AssignedRPS","UnassignedRPS","AttemptsRPS","ReplayAt","ElapsedMS","SetupMS","P50MS","P95MS","P99MS","MaxMS","PeakSampledHeapBytes","AllocatedBytes","Reason","FrozenDigest","ResultDigest"],
+      "properties":{
+        "Status":{"enum":["CANDIDATE","BLOCKED","UNKNOWN"]},
+        "PhysicalGPUs":{"const":0},
+        "Synthetic":{"$ref":"#/$defs/shape"},
+        "Workers":{"type":"integer","minimum":1,"maximum":64},
+        "Result":{
+          "type":"object","required":["Verdict","Reason","FrozenDigest","Assigned","Unassigned","Interrupted","Charges","Shards"],
+          "properties":{
+            "Verdict":{"enum":["CANDIDATE","BLOCKED"]},
+            "FrozenDigest":{"$ref":"#/$defs/digest"},
+            "Assigned":{"$ref":"#/$defs/counters"},
+            "Unassigned":{"$ref":"#/$defs/counters"},
+            "Interrupted":{"$ref":"#/$defs/counters"},
+            "Charges":{"$ref":"#/$defs/counters"},
+            "Shards":{"type":"array","items":{
+              "type":"object","required":["Pools","Limits","Charges","Proofs"],
+              "properties":{
+                "Pools":{"type":"array","minItems":1,"maxItems":32,"items":{"$ref":"#/$defs/id"}},
+                "Limits":{"type":"array","items":{"type":"object","required":["pool","trafficClass","ingress","incrementRps","burstRequests","maxInFlight","retryRps","bottleneck"]}},
+                "Charges":{"$ref":"#/$defs/counters"},
+                "Proofs":{"type":"object","additionalProperties":{"$ref":"#/$defs/digest"}}
+              }
+            }}
+          }
+        }
+      },
+      "if":{"properties":{"Status":{"const":"UNKNOWN"}}},
+      "then":{"not":{"required":["Result"]},"properties":{"AssignedRPS":{"const":0},"AttemptsRPS":{"const":0}}},
+      "else":{"properties":{"FrozenDigest":{"$ref":"#/$defs/digest"},"ResultDigest":{"$ref":"#/$defs/digest"}}}
+    },
+    "day":{
+      "type":"object",
+      "required":["Synthetic","PhysicalGPUs","SimulatedSeconds","Windows","Full","Reduced","ExpectedUnknown","Recoveries","ElapsedMS","Evidence"],
+      "properties":{
+        "Synthetic":{"$ref":"#/$defs/shape"},
+        "PhysicalGPUs":{"const":0},
+        "SimulatedSeconds":{"const":86400},
+        "Windows":{"const":288},
+        "Evidence":{"$ref":"#/$defs/digest"}
+      }
+    }
+  }
+}

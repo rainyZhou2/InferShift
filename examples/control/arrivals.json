@@ -1,0 +1,9 @@
+[
+  {"AtMS": 0, "Input": 3200, "Output": 90, "CancelMS": 0},
+  {"AtMS": 25, "Input": 2200, "Output": 48, "CancelMS": 230},
+  {"AtMS": 200, "Input": 4000, "Output": 80, "CancelMS": 0},
+  {"AtMS": 9400, "Input": 2400, "Output": 120, "CancelMS": 0},
+  {"AtMS": 9950, "Input": 3100, "Output": 160, "CancelMS": 0},
+  {"AtMS": 10100, "Input": 1900, "Output": 40, "CancelMS": 0},
+  {"AtMS": 40400, "Input": 1100, "Output": 128, "CancelMS": 0}
+]

@@ -1,0 +1,212 @@
+{
+  "Tenant": "team",
+  "Scope": "chat-prod",
+  "Snapshot": {
+    "Revision": 1,
+    "AsOf": 1800000000,
+    "SkewMS": 20,
+    "UpstreamRPS": 100,
+    "Complete": true,
+    "SourceLost": false,
+    "ColdFallback": true,
+    "Graph": {
+      "idc-a": [],
+      "power-b": [],
+      "power-c": [],
+      "wan": [],
+      "kv-b": [
+        "power-b"
+      ],
+      "backbone": [
+        "wan"
+      ],
+      "tp-b": [
+        "power-b"
+      ],
+      "chat-b": [
+        "tp-b"
+      ],
+      "p-b": [
+        "tp-b"
+      ],
+      "d-b": [
+        "tp-b"
+      ],
+      "m-b": [
+        "tp-b"
+      ],
+      "tp-c": [
+        "power-c"
+      ],
+      "chat-c": [
+        "tp-c"
+      ],
+      "p-c": [
+        "tp-c"
+      ],
+      "d-c": [
+        "tp-c"
+      ],
+      "m-c": [
+        "tp-c"
+      ]
+    },
+    "Resources": {
+      "backbone": {
+        "Kind": "LINK",
+        "Capacity": 1050000000,
+        "Protected": 0,
+        "Pending": 0,
+        "Backlog": 0
+      },
+      "p-b": {
+        "Kind": "PREFILL",
+        "Capacity": 150000,
+        "Protected": 30000,
+        "Pending": 0,
+        "Backlog": 0
+      },
+      "d-b": {
+        "Kind": "DECODE",
+        "Capacity": 11250,
+        "Protected": 2250,
+        "Pending": 0,
+        "Backlog": 0
+      },
+      "m-b": {
+        "Kind": "KV",
+        "Capacity": 125000000000,
+        "Protected": 25000000000,
+        "Pending": 0,
+        "Backlog": 0
+      },
+      "p-c": {
+        "Kind": "PREFILL",
+        "Capacity": 275000,
+        "Protected": 55000,
+        "Pending": 0,
+        "Backlog": 0
+      },
+      "d-c": {
+        "Kind": "DECODE",
+        "Capacity": 10000,
+        "Protected": 2000,
+        "Pending": 0,
+        "Backlog": 0
+      },
+      "m-c": {
+        "Kind": "KV",
+        "Capacity": 125000000000,
+        "Protected": 25000000000,
+        "Pending": 0,
+        "Backlog": 0
+      }
+    },
+    "Pools": [
+      {
+        "ID": "chat-b",
+        "Ingress": "gw-b",
+        "Zone": "idc-b",
+        "Model": "model-1",
+        "Adapter": "base",
+        "Key": "engine-1",
+        "Config": "config-1",
+        "Healthy": true,
+        "Warm": true,
+        "Canary": true,
+        "Resources": [
+          "backbone",
+          "p-b",
+          "d-b",
+          "m-b"
+        ],
+        "Prefix": {
+          "chat": [
+            {
+              "Cache": "kv-b",
+              "Key": "engine-1",
+              "Tokens": 800,
+              "Until": 1800000600,
+              "Confirmed": true
+            }
+          ]
+        }
+      },
+      {
+        "ID": "chat-c",
+        "Ingress": "gw-c",
+        "Zone": "idc-c",
+        "Model": "model-1",
+        "Adapter": "base",
+        "Key": "engine-1",
+        "Config": "config-1",
+        "Healthy": true,
+        "Warm": true,
+        "Canary": true,
+        "Resources": [
+          "backbone",
+          "p-c",
+          "d-c",
+          "m-c"
+        ],
+        "Prefix": {}
+      }
+    ],
+    "Scenarios": [
+      {
+        "Name": "outage",
+        "Failed": [],
+        "DeratePermille": {},
+        "RetryPermille": 250,
+        "RecoverySec": 120
+      }
+    ]
+  },
+  "Policy": {
+    "Revision": 1,
+    "AgeSec": 300,
+    "MaxSkewMS": 100,
+    "HoldSec": 90,
+    "TTFTms": 1000,
+    "TPOTms": 50,
+    "MinSamples": 100,
+    "MaxRPS": 100,
+    "Guarded": false,
+    "Classes": [
+      {
+        "Name": "chat",
+        "Adapter": "base",
+        "Session": "new",
+        "Models": [
+          "model-1"
+        ],
+        "Zones": [
+          "idc-b",
+          "idc-c"
+        ],
+        "Priority": 1,
+        "Demand": 100,
+        "Input": 4000,
+        "Output": 160,
+        "RetryPermille": 250
+      }
+    ]
+  },
+  "Calibration": {
+    "Revision": 1,
+    "Until": 1800000600,
+    "Profiles": {
+      "engine-1": {
+        "MaxInput": 4096,
+        "MaxOutput": 512,
+        "MaxRPS": 100,
+        "ErrorRPS": 5,
+        "TTFTms": 250,
+        "TPOTms": 25,
+        "KVBytes": 120000000,
+        "WireBytes": 12000000,
+        "JointCost": 1
+      }
+    }
+  }
+}

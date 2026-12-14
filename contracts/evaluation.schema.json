@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "evaluation",
+  "type": "object",
+  "required": [
+    "requestId",
+    "scope",
+    "snapshot",
+    "policy",
+    "calibration",
+    "failedDomains",
+    "demandRps",
+    "horizonSec",
+    "mode",
+    "seed"
+  ],
+  "properties": {
+    "atomicShards": {"const": true},
+    "replaces": {"type":"string","pattern":"^[a-z0-9][a-z0-9-]{0,62}$"},
+    "shadowSource": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+    "requestId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "policy": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "calibration": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "failedDomains": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+      },
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "demandRps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "horizonSec": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "Replay",
+        "Shadow",
+        "Advisory",
+        "Guarded"
+      ]
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    }
+  },
+  "additionalProperties": false,
+  "if": {"required": ["atomicShards"]},
+  "then": {
+    "properties": {
+      "mode": {"const": "Guarded"},
+      "replaces": false,
+      "shadowSource": false
+    }
+  }
+}

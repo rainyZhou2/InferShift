@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "grant",
+  "type": "object",
+  "required": [
+    "grantId",
+    "scope",
+    "issuer",
+    "audience",
+    "trustGeneration",
+    "ownerEpoch",
+    "grantSeq",
+    "planDigest",
+    "resourceSetDigest",
+    "commitProof",
+    "configVersion",
+    "notBefore",
+    "expiresAt",
+    "limits",
+    "keyId",
+    "signature"
+  ],
+  "properties": {
+    "atomic": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "leaseUntil": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "requireProof": {"const": true},
+    "grantId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "issuer": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "audience": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "trustGeneration": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "ownerEpoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "grantSeq": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "planDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "resourceSetDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "commitProof": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "configVersion": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "notBefore": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "limits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pool",
+          "trafficClass",
+          "ingress",
+          "incrementRps",
+          "burstRequests",
+          "maxInFlight",
+          "retryRps",
+          "bottleneck"
+        ],
+        "properties": {
+          "pool": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "trafficClass": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "ingress": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "incrementRps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "burstRequests": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "maxInFlight": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "retryRps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bottleneck": {
+            "type": "string",
+            "enum": [
+              "PREFILL",
+              "DECODE",
+              "KV",
+              "LINK",
+              "POLICY",
+              "JOINT"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 256
+    },
+    "keyId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$"
+    }
+  },
+  "if": {"required": ["atomic"]},
+  "then": {
+    "required": ["leaseUntil", "requireProof"],
+    "properties": {
+      "limits": {
+        "maxItems": 1,
+        "items": {
+          "properties": {
+            "incrementRps": {"minimum": 1},
+            "maxInFlight": {"minimum": 1}
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

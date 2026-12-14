@@ -1,0 +1,311 @@
+openapi: 3.1.0
+info:
+  title: Regional path and settlement proofs
+  version: 1.0.0-rc.7
+security:
+  - mtls: []
+paths:
+  /internal/events:
+    post:
+      operationId: applyIngressEvent
+      description: >
+        Ingress only. START and RETRY on an atomic grant require the signed Permit
+        from the current managed snapshot. FINISH and settlement remain available
+        after permit expiry. A zero grant cannot admit traffic.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [Pool, Class, Plan, RequestID, Action]
+              properties:
+                Pool: {$ref: '#/components/schemas/ID'}
+                Class: {$ref: '#/components/schemas/ID'}
+                Plan: {$ref: '#/components/schemas/Digest'}
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Action: {enum: [START, RETRY, FINISH, FREEZE, DRAIN]}
+                Permit: {$ref: '#/components/schemas/Permit'}
+      responses:
+        '204': {description: Event accepted}
+        '403': {description: Unauthorized ingress or inactive grant or permit}
+        '409': {description: Plan or ticket conflict}
+        '429': {description: Rate or concurrency limit}
+        default: {description: Event unconfirmed}
+  /internal/renew:
+    post:
+      operationId: renewGroup
+      description: >
+        Controller only. Absolute deadline bound to a committed group of installed
+        grants. Renewing an atomic grant prepares a lease without permitting admission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Lease'
+      responses:
+        '200': {description: Renewed receipt}
+        default: {description: Inactive grant or expired lease}
+  /internal/install-batch:
+    post:
+      operationId: installIngressBatch
+      description: >
+        Controller only. One to 32 independently signed grants for distinct routes
+        of one ingress, in request order. A same-version conflict persists a freeze
+        and rejects the batch. Success does not authorize atomic traffic.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 32
+              items:
+                allOf:
+                  - {$ref: './grant.schema.json'}
+                  - {properties: {limits: {maxItems: 1}}}
+      responses: &batchResults
+        '200':
+          description: Exactly one receipt per requested route, in request order.
+          content:
+            application/json:
+              schema:
+                type: array
+                minItems: 1
+                maxItems: 32
+                items: {$ref: '#/components/schemas/Receipt'}
+        default: {description: Unconfirmed batch. Read back every route before further action.}
+  /internal/read-batch:
+    post:
+      operationId: readIngressBatch
+      description: >
+        Controller only. Distinct routes of one ingress at a consistent revision.
+        Returns installed limits, including zero or frozen grants.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 32
+              items: {$ref: './grant.schema.json#/properties/limits/items'}
+      responses: *batchResults
+  /internal/renew-batch:
+    post:
+      operationId: renewIngressBatch
+      description: >
+        Controller only. Distinct routes of one ingress and one committed group.
+        An expired lease cannot be revived. Admission additionally requires the
+        signed atomic permit after independent confirmation of the full group.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 32
+              items: {$ref: '#/components/schemas/Lease'}
+      responses: *batchResults
+  /internal/closure:
+    post:
+      operationId: verifyExecutionClosure
+      description: Ingress only. Returns immutable drain and ticket proof digests for the specified plan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [Route, Plan, RequestID]
+              properties:
+                Route: {type: string}
+                Plan: {$ref: '#/components/schemas/Digest'}
+                RequestID: {$ref: '#/components/schemas/ID'}
+      responses:
+        '200': {description: Confirmed terminal evidence}
+        default: {description: Missing or inconsistent evidence}
+  /v1/routing/resolutions:
+    get:
+      operationId: pendingExecutionReviews
+      description: Regional operator only. Returns unresolved attempts or an approved resolution by ID.
+      parameters:
+        - {name: id, in: query, schema: {type: string}}
+        - {name: after, in: query, schema: {type: string}}
+      responses:
+        '200': {description: Pending page or single resolution}
+        default: {description: Unknown execution}
+    post:
+      operationId: resolveExecution
+      description: Requires independent gateway settlement and operator evidence of engine and KV outcomes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, TraceDigest, Engine, KV, Outcome]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                TraceDigest: {$ref: '#/components/schemas/Digest'}
+                Engine: {$ref: '#/components/schemas/Digest'}
+                KV: {$ref: '#/components/schemas/Digest'}
+                Outcome: {enum: [TERMINATED, NOT_EXECUTED]}
+      responses:
+        '200': {description: Immutable resolution}
+        default: {description: Closure unconfirmed}
+  /internal/check:
+    post:
+      operationId: probeIngress
+      description: >
+        Ingress identity required. Serving probes for atomic grants verify Permit
+        before tokenization and dispatch. Preflight probes omit it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [Plan, Scope, Trust, Serving, Bindings]
+              allOf:
+                - if: {properties: {Serving: {const: false}}}
+                  then: {not: {required: [Permit]}}
+                - if:
+                    properties:
+                      Serving: {const: true}
+                      Bindings: {minItems: 39}
+                  then: {required: [Permit]}
+              properties:
+                Plan: {$ref: '#/components/schemas/Digest'}
+                Scope: {$ref: '#/components/schemas/ID'}
+                Trust: {type: integer, minimum: 1}
+                Serving: {type: boolean}
+                Permit: {$ref: '#/components/schemas/Permit'}
+                Bindings:
+                  type: array
+                  minItems: 1
+                  maxItems: 256
+                  description: More than 38 serving bindings require an atomic permit.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [Config, Limit]
+                    properties:
+                      Config: {$ref: '#/components/schemas/ID'}
+                      Limit: {$ref: './grant.schema.json#/properties/limits/items'}
+      responses:
+        '204': {description: Every local route matches}
+        default: {description: Route unconfirmed}
+  /internal/pending:
+    post:
+      operationId: pendingDrain
+      description: Reconciler identity required. At most 48 unresolved execution IDs per call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [Route]
+              properties:
+                Route: {type: string}
+      responses:
+        '200':
+          description: Installed zero instruction and unresolved executions
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [Route, Plan, GrantID, Since, Active, Tickets]
+                properties:
+                  Route: {type: string}
+                  Plan: {$ref: '#/components/schemas/Digest'}
+                  GrantID: {$ref: '#/components/schemas/ID'}
+                  Since: {type: integer}
+                  Active: {type: integer}
+                  Tickets: {type: array, maxItems: 48, items: {$ref: '#/components/schemas/ID'}}
+        default: {description: Drain unavailable}
+  /internal/drain:
+    post:
+      operationId: settleTickets
+      description: Reconciler only. All supplied execution IDs require terminal state and confirmed KV release.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [Route, Plan, GrantID, SourceDigest, Watermark, Queued, Retrying, InFlight, KV]
+              properties:
+                Route: {type: string}
+                Plan: {$ref: '#/components/schemas/Digest'}
+                GrantID: {$ref: '#/components/schemas/ID'}
+                SourceDigest: {$ref: '#/components/schemas/Digest'}
+                Watermark: {type: integer, minimum: 1}
+                Queued: {const: 0}
+                Retrying: {const: 0}
+                InFlight: {const: 0}
+                KV: {const: 0}
+                Terminal: {type: array, minItems: 1, maxItems: 48, uniqueItems: true, items: {$ref: '#/components/schemas/ID'}}
+      responses:
+        '204': {description: Batch accepted. Verify signed-grant readback before releasing capacity.}
+        default: {description: No confirmed settlement}
+components:
+  securitySchemes:
+    mtls: {type: mutualTLS}
+  schemas:
+    Lease:
+      type: object
+      additionalProperties: false
+      required: [Ingress, Route, Digest, Group, Until]
+      properties:
+        Ingress: {$ref: '#/components/schemas/ID'}
+        Route: {type: string}
+        Digest: {$ref: '#/components/schemas/Digest'}
+        Group: {$ref: '#/components/schemas/Digest'}
+        Until: {type: integer, minimum: 1}
+    Receipt:
+      type: object
+      additionalProperties: false
+      required: [Digest, Limit, Frozen, Drained, Active]
+      properties:
+        Digest: {$ref: '#/components/schemas/Digest'}
+        Limit: {$ref: './grant.schema.json#/properties/limits/items'}
+        Frozen: {type: boolean}
+        Drained: {type: boolean}
+        Active: &counter {type: integer, minimum: 0, maximum: 9007199254740991}
+        Group: {$ref: '#/components/schemas/Digest'}
+        LeaseUntil: *counter
+        Accepted: *counter
+        Completed: *counter
+        Settled: *counter
+    Permit:
+      type: object
+      additionalProperties: false
+      required: [Group, Plan, Resources, Atomic, Trust, Until, Signature]
+      description: >
+        The installed grant's Ed25519 key signs the ASCII domain InferShift/Permit/v1
+        followed by one zero byte and canonical JSON with Signature omitted.
+        Group identifies the confirmed grant bundle. Atomic binds its immutable shard
+        manifest. Until is an exclusive Unix deadline in seconds bounded by the
+        confirmed leases. The gateway applies its local clock uncertainty.
+      properties:
+        Group: {$ref: '#/components/schemas/Digest'}
+        Plan: {$ref: '#/components/schemas/Digest'}
+        Resources: {$ref: '#/components/schemas/Digest'}
+        Atomic: {$ref: '#/components/schemas/Digest'}
+        Trust: {type: integer, minimum: 1, maximum: 9007199254740991}
+        Until: {type: integer, minimum: 1, maximum: 9007199254740991}
+        Signature: {type: string, pattern: '^[A-Za-z0-9_-]{86}$'}
+    ID: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    Digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}

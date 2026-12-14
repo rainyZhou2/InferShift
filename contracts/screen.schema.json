@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "screen",
+  "type": "object",
+  "required": [
+    "kind",
+    "basis",
+    "lost_rps",
+    "input_tokens",
+    "output_tokens",
+    "attempt_factor",
+    "shared_remaining_Bps",
+    "destinations"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "Screen/v1"
+      ]
+    },
+    "basis": {
+      "type": "string",
+      "enum": [
+        "synthetic",
+        "measured-profile"
+      ]
+    },
+    "lost_rps": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000000000000
+    },
+    "input_tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000000000000
+    },
+    "output_tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000000000000
+    },
+    "attempt_factor": {
+      "type": "string",
+      "pattern": "^([1-9](\\.\\d{1,6})?|10(\\.0{1,6})?)$"
+    },
+    "shared_remaining_Bps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000000000000
+    },
+    "destinations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "pool",
+          "hit_floor",
+          "prefill_tps",
+          "decode_tps",
+          "kv_free_bytes",
+          "kv_byte_seconds_per_attempt",
+          "wire_bytes_per_attempt"
+        ],
+        "properties": {
+          "pool": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "hit_floor": {
+            "type": "string",
+            "pattern": "^(0(\\.\\d{1,6})?|1(\\.0{1,6})?)$"
+          },
+          "prefill_tps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000000000
+          },
+          "decode_tps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000000000
+          },
+          "kv_free_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000000000
+          },
+          "kv_byte_seconds_per_attempt": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000000000000
+          },
+          "wire_bytes_per_attempt": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000000000000
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 256
+    }
+  },
+  "additionalProperties": false
+}

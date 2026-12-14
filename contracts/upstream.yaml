@@ -1,0 +1,137 @@
+openapi: 3.1.0
+info:
+  title: InferShift managed upstream
+  version: 1.0.0-rc.7
+security:
+  - mtls: []
+  - mtls: []
+    apiKey: []
+paths:
+  /v1/upstream/{ingress}:
+    get:
+      operationId: activeDistribution
+      description: Management API. Requires the configured executor, a live managed plan and independent readback of the full group.
+      security: [{mtls: [], apiKey: []}]
+      parameters:
+        - name: ingress
+          in: path
+          required: true
+          schema: &id {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+      responses:
+        '200':
+          description: Short-lived steering projection. Each regional gate enforces its own budget.
+          content:
+            application/json:
+              schema: &projection
+                type: object
+                additionalProperties: false
+                required: [Domain, PlanID, Plan, Group, At, Until, Limits]
+                properties:
+                  Domain: {type: string}
+                  PlanID: *id
+                  Plan: &digest {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+                  Group: *digest
+                  At: &uint {type: integer, minimum: 0, maximum: 9007199254740991}
+                  Until: *uint
+                  Limits:
+                    type: array
+                    minItems: 1
+                    maxItems: 4096
+                    description: At most 256 routes per ingress. The entire ordered projection must be confirmed.
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [ingress, pool, trafficClass, incrementRps, burstRequests, maxInFlight, retryRps, bottleneck]
+                      properties:
+                        ingress: *id
+                        pool: *id
+                        trafficClass: *id
+                        incrementRps: {type: integer, minimum: 1, maximum: 10000000}
+                        burstRequests: {type: integer, const: 0}
+                        maxInFlight: {type: integer, minimum: 1, maximum: 9007199254740991}
+                        retryRps: {type: integer, minimum: 0, maximum: 10000000, description: Must not exceed incrementRps}
+                        bottleneck: {enum: [PREFILL, DECODE, LINK, KV, POLICY, JOINT]}
+        default: {description: No usable projection. Discard any outstanding projection.}
+  /v1/upstream/status:
+    get:
+      operationId: upstreamReadback
+      security: [{mtls: []}]
+      responses:
+        '200':
+          description: Audit identity only. One edge instance since process startup.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Projection, Forwarded, Unconfirmed, ReceiptErrors]
+                properties:
+                  Projection: {oneOf: [*projection, {type: 'null'}]}
+                  Forwarded: *uint
+                  Unconfirmed: *uint
+                  ReceiptErrors: *uint
+  /v1/subscription:
+    get:
+      operationId: subscriptionUsage
+      description: Edge endpoint. Present a matching certificate and the configured bearer key if required.
+      responses:
+        '200':
+          description: Counts first claims, including unresolved attempts. Day is the UTC epoch day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ID, Daily, RPS, Used, Day]
+                properties: {ID: *id, Daily: *uint, RPS: *uint, Used: *uint, Day: *uint}
+  /v1/requests/{id}:
+    get:
+      operationId: upstreamReceipt
+      description: Per-subscription readback. Available even after the routing lease expires.
+      parameters: [{name: id, in: path, required: true, schema: *id}]
+      responses:
+        '200':
+          description: Forwarding outcome only. FORWARDED includes completed regional client errors. HOLD includes interrupted streams and regional 5xx. Confirm user delivery through the independent observer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [RegionalID, Plan, Ingress, At, HTTP, Status]
+                properties:
+                  RegionalID: {type: string, pattern: '^[a-f0-9]{48}$'}
+                  Plan: *digest
+                  Ingress: *id
+                  At: *uint
+                  HTTP: *uint
+                  Status: {enum: [PENDING, NOT_SENT, HOLD, FORWARDED]}
+  /v1/completions:
+    post:
+      operationId: upstreamTokens
+      parameters: &headers
+        - {name: Idempotency-Key, in: header, required: true, schema: *id}
+        - {name: X-InferShift-Plan, in: header, schema: *digest, description: Must match both the active projection and any prior receipt}
+        - {name: X-InferShift-Session, in: header, schema: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,128}$'}}
+      requestBody: {$ref: './routing.yaml#/paths/~1v1~1completions/post/requestBody'}
+      responses: &outcomes
+        '200': {description: Regional JSON or event stream. A stream is complete only after DONE and a durable forwarding receipt.}
+        '202': {description: Previously claimed. Query the receipt for current state.}
+        '409': {description: Conflicting reuse of key}
+        '412': {description: Pinned plan differs from projection or receipt}
+        '429': {description: Request slots or subscription or regional limit exhausted}
+        '502': {description: Transport or receipt unconfirmed. Check the original request ID and never replay.}
+        '503': {description: No active confirmed group or local store unavailable}
+        default: {description: Regional response or unconfirmed transport result}
+  /v1/text/completions:
+    post:
+      operationId: upstreamText
+      parameters: *headers
+      requestBody: {$ref: './routing.yaml#/paths/~1v1~1text~1completions/post/requestBody'}
+      responses: *outcomes
+  /v1/chat/completions:
+    post:
+      operationId: upstreamChat
+      parameters: *headers
+      requestBody: {$ref: './routing.yaml#/paths/~1v1~1chat~1completions/post/requestBody'}
+      responses: *outcomes
+components:
+  securitySchemes:
+    mtls: {type: mutualTLS}
+    apiKey: {type: http, scheme: bearer}

@@ -1,0 +1,16 @@
+{
+  "requestId": "dr-002",
+  "scope": "chat-prod",
+  "mode": "Advisory",
+  "snapshot": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "policy": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "calibration": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "planId": "plan-002",
+  "verdict": "UNKNOWN",
+  "proof": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "validUntil": "2026-12-13T03:03:00Z",
+  "reasons": [
+    "missing-target-telemetry"
+  ],
+  "steps": []
+}

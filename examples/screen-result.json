@@ -1,0 +1,28 @@
+{
+  "status": "SCREEN_ONLY",
+  "executable": false,
+  "basis": "synthetic",
+  "pools": {
+    "chat-b": {
+      "upper_rps": 30,
+      "limits": {
+        "decode": 45,
+        "kv_mean": 36,
+        "prefill": 30
+      },
+      "candidate_rps": 30
+    },
+    "chat-c": {
+      "upper_rps": 40,
+      "limits": {
+        "decode": 40,
+        "kv_mean": 48,
+        "prefill": 44
+      },
+      "candidate_rps": 40
+    }
+  },
+  "admitted_candidate_rps": 70,
+  "unassigned_rps": 30,
+  "shared_remaining_Bps_floor": 0
+}

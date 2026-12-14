@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "decision",
+  "type": "object",
+  "required": [
+    "planId",
+    "requestId",
+    "scope",
+    "mode",
+    "verdict",
+    "snapshot",
+    "policy",
+    "calibration",
+    "proof",
+    "validUntil",
+    "reasons",
+    "steps"
+  ],
+  "properties": {
+    "atomicDigest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "planId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "requestId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "Replay",
+        "Shadow",
+        "Advisory",
+        "Guarded"
+      ]
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "CANDIDATE",
+        "BLOCKED",
+        "UNKNOWN"
+      ]
+    },
+    "snapshot": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "policy": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "calibration": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "proof": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "validUntil": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+      },
+      "minItems": 0,
+      "maxItems": 64
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "offsetSec",
+          "holdSec",
+          "limits",
+          "unassignedRps",
+          "advanceWhen",
+          "stopWhen"
+        ],
+        "properties": {
+          "offsetSec": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "holdSec": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "pool",
+                "trafficClass",
+                "ingress",
+                "incrementRps",
+                "burstRequests",
+                "maxInFlight",
+                "retryRps",
+                "bottleneck"
+              ],
+              "properties": {
+                "pool": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                },
+                "trafficClass": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                },
+                "ingress": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                },
+                "incrementRps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "burstRequests": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "maxInFlight": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "retryRps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "bottleneck": {
+                  "type": "string",
+                  "enum": [
+                    "PREFILL",
+                    "DECODE",
+                    "KV",
+                    "LINK",
+                    "POLICY",
+                    "JOINT"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 4096
+          },
+          "unassignedRps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "advanceWhen": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "stopWhen": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 32
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"required": ["atomicDigest"]},
+      "then": {"properties": {"mode": {"const": "Guarded"}, "verdict": {"const": "CANDIDATE"}}},
+      "else": {"properties": {"steps": {"items": {"properties": {"limits": {"maxItems": 256}}}}}}
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "CANDIDATE"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "steps": {
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "steps": {
+            "maxItems": 0
+          },
+          "reasons": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,483 @@
+openapi: 3.1.0
+info:
+  title: InferShift scheduling and regional admission
+  version: 1.0.0-rc.7
+security:
+  - mtls: []
+    token: []
+paths:
+  /v1/routing/:
+    get:
+      operationId: routingView
+      responses:
+        '200': {description: "Policy, Nodes, History (latest 20 previews), Quota"}
+  /v1/routing/policy:
+    post:
+      operationId: configureRouting
+      description: Operator only. If-Match equals the quoted Policy.Version, initially "0".
+      parameters: &write
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/match'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Policy]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Policy: {$ref: '#/components/schemas/Policy'}
+      responses:
+        '200':
+          description: Saved routing policy
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '412': {description: Policy version changed}
+  /v1/routing/signals:
+    post:
+      operationId: reportRoutingSignal
+      description: Registered observer only. If-Match equals the quoted target Revision.
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Target, Revision, Signal]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Target: {$ref: '#/components/schemas/ID'}
+                Revision: {type: integer, minimum: 1}
+                Signal:
+                  type: object
+                  additionalProperties: false
+                  required: [At, Tokens, Prefix, PrefixTokens]
+                  properties:
+                    At: {type: integer, minimum: 1, description: UTC seconds}
+                    Tokens: {type: integer, minimum: 0, maximum: 1000000000000}
+                    Prefix: {$ref: '#/components/schemas/Prefix'}
+                    PrefixTokens: {type: integer, minimum: 0, maximum: 1000000}
+      responses:
+        '200': {description: Accepted observation}
+        '403': {description: Caller is not the cluster observer}
+        '409': {description: Stale observation or conflicting key}
+  /v1/routing/preview:
+    post:
+      operationId: previewRouting
+      description: Operator, SRE or automation. If-Match equals the quoted current policy version. No forwarding.
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Model, Version, Origin, Mode, Prefix, Input, Output, Priority]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Model: {$ref: '#/components/schemas/ID'}
+                Version: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$'}
+                Origin: {$ref: '#/components/schemas/ID'}
+                Mode: {enum: [unified, split, auto]}
+                Prefix: {$ref: '#/components/schemas/Prefix'}
+                Input: {$ref: '#/components/schemas/Tokens'}
+                Output: {$ref: '#/components/schemas/Tokens'}
+                Priority: {type: integer, minimum: 0, maximum: 3}
+      responses:
+        '200':
+          description: Ordered candidate paths or rejection counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [At, Version, RequestID, Strategy, Verdict, Paths, Rejected]
+                properties:
+                  At: {type: integer}
+                  Version: {type: integer}
+                  RequestID: {$ref: '#/components/schemas/ID'}
+                  Strategy: {type: string}
+                  Verdict: {enum: [CANDIDATE, UNKNOWN, BLOCKED]}
+                  Paths: {type: array, maxItems: 256, items: {type: object}}
+                  Rejected: {type: object, additionalProperties: {type: integer}}
+  /v1/routing/paths/{plan}:
+    post:
+      operationId: attestRoutes
+      parameters:
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/match'}
+        - {name: plan, in: path, required: true, schema: {$ref: '#/components/schemas/ID'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Ingress, Plan, Policy, At, Serving, Routes, Targets]
+              additionalProperties: false
+              properties:
+                Ingress: {type: string}
+                Plan: {type: string}
+                Policy: {type: integer, minimum: 1}
+                At: {type: integer}
+                Serving: {type: boolean}
+                Routes: {type: array, minItems: 1, maxItems: 256, uniqueItems: true, items: {type: string}}
+                Targets: {type: object, additionalProperties: {type: object, additionalProperties: {type: integer}}}
+      responses:
+        '204': {description: Scoped path evidence valid for eight seconds}
+  /v1/routing/snapshot/{plan}:
+    get:
+      operationId: regionalSnapshot
+      description: >
+        Supply the authorized ingress to request preflight or use follow for automatic
+        plan selection. Until zero forbids serving. Atomic serving snapshots include
+        a signed Permit for regional checks and START events. Clients cannot supply
+        this credential. A failed managed refresh invalidates the local snapshot.
+      parameters:
+        - {name: ingress, in: query, schema: {type: string}}
+        - {name: plan, in: path, required: true, schema: {$ref: '#/components/schemas/ID'}}
+      responses:
+        '200':
+          description: Executor only. Snapshot valid for at most eight seconds and never beyond the signed permit.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [Domain, PlanID, Plan, At, Until, Generation, Quota, Policy, Nodes, Bindings]
+                properties:
+                  Domain: {type: string}
+                  PlanID: {$ref: '#/components/schemas/ID'}
+                  Plan: {$ref: './region.yaml#/components/schemas/Digest'}
+                  Trust: {type: integer, minimum: 1}
+                  At: {type: integer, minimum: 1}
+                  Until: {type: integer, minimum: 0}
+                  Generation: {type: integer, minimum: 1}
+                  Quota: {type: object}
+                  Policy: {$ref: '#/components/schemas/Policy'}
+                  Nodes: {type: array, maxItems: 4096, items: {type: object}}
+                  Bindings:
+                    type: array
+                    minItems: 1
+                    maxItems: 256
+                    description: Managed snapshots contain only the local ingress. More than 38 serving bindings require Permit.
+                    items: {type: object}
+                  Permit: {$ref: './region.yaml#/components/schemas/Permit'}
+                allOf:
+                  - if: {required: [Permit]}
+                    then:
+                      required: [Trust]
+                      properties:
+                        Until: {minimum: 1}
+                  - if:
+                      properties:
+                        Bindings: {minItems: 39}
+                        Until: {minimum: 1}
+                    then: {required: [Permit]}
+        '403': {description: Guarded disabled or reservation inactive}
+        '422': {description: No cold-safe grant}
+  /v1/chat/completions:
+    post:
+      operationId: regionalChatCompletions
+      description: >
+        Opt-in unified path for vLLM, SGLang or a custom bound engine. Accepts up to 1 MiB and requires a verified
+        chat template and tokenizer. Image placeholders incur a separate calibrated
+        charge. Function tools are passed through only after verified completion.
+      security: [{mtls: []}]
+      parameters:
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/plan'}
+        - {$ref: '#/components/parameters/session'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatRequest'}
+      responses:
+        '200':
+          description: Single assistant answer or function calls. Never act on a stream without the final DONE event.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [model, choices]
+                properties:
+                  model: {$ref: '#/components/schemas/ID'}
+                  choices:
+                    type: array
+                    minItems: 1
+                    maxItems: 1
+                    items:
+                      type: object
+                      required: [index, message, finish_reason]
+                      properties:
+                        index: {const: 0}
+                        message: {type: object}
+                        finish_reason: {enum: [stop, length, tool_calls]}
+            text/event-stream:
+              schema: {type: string}
+        '202': {description: Metadata receipt for an existing request. No generation replay.}
+        '400': {description: Invalid request or oversized context}
+        '403': {description: Chat disabled or client not authorized}
+        '409': {description: Key already bound to different intent or caller}
+        '412': {description: Plan mismatch or expired regional state}
+        '429': {description: Queue or approved admission exhausted}
+        '502': {description: Unconfirmed evidence or action. Do not replay.}
+        '503': {description: No fresh eligible route or tokenizer}
+  /v1/text/completions:
+    post:
+      operationId: regionalTextCompletions
+      description: Text input requires a matching pinned tokenizer and a verified runtime. Maximum prompt size is 262144 UTF-8 bytes.
+      security: [{mtls: []}]
+      parameters:
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/plan'}
+        - {$ref: '#/components/parameters/session'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [model, prompt, max_tokens, stream]
+              properties:
+                model: {$ref: '#/components/schemas/ID'}
+                prompt: {type: string, minLength: 1, maxLength: 262144}
+                max_tokens: {$ref: '#/components/schemas/Tokens'}
+                stream: {type: boolean}
+      responses:
+        '200': {description: Single completion or SSE stream. A stream is successful only after the terminal DONE event.}
+        '202': {description: Duplicate request. Returns the existing trace without the prompt or completion.}
+        '409': {description: Key already bound to different request or caller}
+        '412': {description: Plan mismatch or expired regional state}
+        '429': {description: Queue or grant exhausted}
+        '502': {description: Unconfirmed action. Do not replay.}
+        '503': {description: No fresh eligible route or regional state unavailable}
+  /v1/completions:
+    post:
+      operationId: regionalCompletions
+      description: Regional listener only. One logical key per domain. Clients are mapped by certificate URI.
+      security: [{mtls: []}]
+      parameters:
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/plan'}
+        - {$ref: '#/components/parameters/session'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [model, prompt, max_tokens, stream]
+              properties:
+                model: {$ref: '#/components/schemas/ID'}
+                prompt: {type: array, minItems: 1, maxItems: 1000000, items: {type: integer, minimum: 0, maximum: 2147483647}}
+                max_tokens: {$ref: '#/components/schemas/Tokens'}
+                stream: {type: boolean}
+      responses:
+        '200': {description: Single completion or SSE stream. A stream is successful only after the terminal DONE event.}
+        '202': {description: Duplicate request. Returns the existing trace without the prompt or completion.}
+        '409': {description: Key already bound to different request or caller}
+        '412': {description: Plan mismatch or expired regional state}
+        '429': {description: Queue or grant exhausted}
+        '502': {description: Unconfirmed action. Do not replay.}
+        '503': {description: No fresh eligible route or regional state unavailable}
+  /v1/routing/resolutions:
+    get:
+      operationId: regionalPendingOrResolution
+      description: Regional operator only. Supply id to read an existing resolution or after to paginate unresolved STARTING and HOLD records. Continue until After is empty even if Rows is empty.
+      security: [{mtls: []}]
+      parameters:
+        - {name: id, in: query, schema: {$ref: '#/components/schemas/ID'}}
+        - {name: after, in: query, schema: {$ref: '#/components/schemas/ID'}}
+      responses:
+        '200': {description: Resolution by id or a page of at most 100 scanned records with Rows and After.}
+        '403': {description: Wrong certificate identity}
+        '404': {description: Resolution not found}
+    post:
+      operationId: reconcileRegionalTrace
+      description: Regional operator only. The original request ID and complete review form the idempotency boundary. The gateway independently verifies closure against a drained zero grant.
+      security: [{mtls: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, TraceDigest, Engine, KV, Outcome]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                TraceDigest: &evidence {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+                Engine: *evidence
+                KV: *evidence
+                Outcome: {enum: [TERMINATED, NOT_EXECUTED]}
+      responses:
+        '200': {description: Original trace and immutable review with gateway proof and reviewer identity}
+        '400': {description: Invalid evidence}
+        '403': {description: Wrong certificate identity}
+        '409': {description: Stale trace or unresolved closure or conflicting review}
+  /v1/routing/traces:
+    get:
+      operationId: regionalTraces
+      security: [{mtls: []}]
+      responses:
+        '200': {description: Regional operator only. Latest 100 execution traces.}
+components:
+  securitySchemes:
+    mtls: {type: mutualTLS}
+    token: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    plan: {name: X-InferShift-Plan, in: header, schema: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}}
+    session: {name: X-InferShift-Session, in: header, description: Only for clients with Affinity enabled, schema: {type: string, pattern: '^[A-Za-z0-9_.-]{1,128}$'}}
+    key: {name: Idempotency-Key, in: header, required: true, schema: {$ref: '#/components/schemas/ID'}}
+    match: {name: If-Match, in: header, required: true, schema: {type: string, pattern: '^"[0-9]+"$'}}
+  schemas:
+    ID: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    Prefix: {type: string, pattern: '^([a-z0-9][a-z0-9-]{0,62})?$'}
+    Tokens: {type: integer, minimum: 1, maximum: 1000000}
+    Policy:
+      type: object
+      additionalProperties: false
+      required: [Version, Strategy, TTFTms, TPOTms, MaxKV, QueueMS, AllowPD, CrossRegion, CrossCloud, Sites]
+      properties:
+        Version: {type: integer, minimum: 0}
+        Strategy: {enum: [least-request, least-token, kv-aware, prefix, topology, slo, cost, priority, predictive, hybrid]}
+        TTFTms: {type: integer, minimum: 1, maximum: 60000}
+        TPOTms: {type: integer, minimum: 1, maximum: 60000}
+        MaxKV: {type: integer, minimum: 1, maximum: 100}
+        QueueMS: {type: integer, minimum: 0, maximum: 5000}
+        AllowPD: {type: boolean}
+        CrossRegion: {type: boolean}
+        CrossCloud: {type: boolean}
+        Sites:
+          type: array
+          minItems: 1
+          maxItems: 4096
+          items:
+            type: object
+            additionalProperties: false
+            required: [Cluster, Zone, Cloud, RTTms, MicrosPerK, TransferMS]
+            properties:
+              Cluster: {$ref: '#/components/schemas/ID'}
+              Zone: {$ref: '#/components/schemas/ID'}
+              Cloud: {$ref: '#/components/schemas/ID'}
+              RTTms: {type: integer, minimum: 1, maximum: 60000}
+              MicrosPerK: {type: integer, minimum: 1, maximum: 1000000000}
+              TransferMS: {type: integer, minimum: 0, maximum: 60000}
+    FunctionName: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [model, messages]
+      oneOf:
+        - required: [max_tokens]
+        - required: [max_completion_tokens]
+      properties:
+        model: {$ref: '#/components/schemas/ID'}
+        messages:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items: {$ref: '#/components/schemas/ChatMessage'}
+        max_tokens: {$ref: '#/components/schemas/Tokens'}
+        max_completion_tokens: {$ref: '#/components/schemas/Tokens'}
+        n: {const: 1}
+        temperature: {type: number, minimum: 0, maximum: 2}
+        top_p: {type: number, exclusiveMinimum: 0, maximum: 1}
+        stream: {type: boolean, default: false}
+        stream_options:
+          type: object
+          additionalProperties: false
+          properties:
+            include_usage: {type: boolean}
+        parallel_tool_calls: {type: boolean}
+        tools:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, function]
+            properties:
+              type: {const: function}
+              function:
+                type: object
+                required: [name]
+                additionalProperties: false
+                properties:
+                  name: {$ref: '#/components/schemas/FunctionName'}
+                  description: {type: string}
+                  parameters: {type: object, required: [type], properties: {type: {const: object}}}
+                  strict: {type: boolean}
+        tool_choice:
+          oneOf:
+            - enum: [auto, none, required]
+            - type: object
+              additionalProperties: false
+              required: [type, function]
+              properties:
+                type: {const: function}
+                function:
+                  type: object
+                  additionalProperties: false
+                  required: [name]
+                  properties:
+                    name: {$ref: '#/components/schemas/FunctionName'}
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: {enum: [user, system, developer, assistant, tool]}
+        tool_call_id: {type: string}
+        tool_calls:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, function, id]
+            properties:
+              type: {const: function}
+              id: {type: string, pattern: '^[A-Za-z0-9_.-]{1,128}$'}
+              function:
+                type: object
+                additionalProperties: false
+                required: [name, arguments]
+                properties:
+                  name: {$ref: '#/components/schemas/FunctionName'}
+                  arguments: {type: string, maxLength: 65536}
+        content:
+          oneOf:
+            - type: [string, 'null']
+            - type: array
+              minItems: 1
+              maxItems: 32
+              items:
+                oneOf:
+                  - type: object
+                    required: [type, text]
+                    additionalProperties: false
+                    properties:
+                      type: {const: text}
+                      text: {type: string, minLength: 1}
+                  - type: object
+                    required: [type, image_url]
+                    additionalProperties: false
+                    properties:
+                      type: {const: image_url}
+                      image_url:
+                        type: object
+                        additionalProperties: false
+                        required: [url]
+                        properties:
+                          url: {type: string, pattern: '^data:image/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$'}
+                          detail: {enum: [auto, low, high]}

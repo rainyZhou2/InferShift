@@ -1,0 +1,13 @@
+{
+  "incident": "isolated-001", "seed": 421, "holdout": false,
+  "profile": {
+    "key": "engine-a", "source": "site-a", "model": "chat", "engine": "vllm", "version": "0.11.1",
+    "hardwareDigest": "sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+    "configDigest": "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+    "steps": [1,2,4], "seconds": 2, "maxInFlight": 8,
+    "deadlineMs": 6000, "ttftMs": 250, "tpotMs": 50,
+    "inputTokens": 256, "outputTokens": 8, "sharedPrefixTokens": 64,
+    "vocabStart": 2000, "vocabSize": 1000,
+    "predictedMs": 100, "predictedTPOT": 20, "predictedRPS": 3
+  }
+}

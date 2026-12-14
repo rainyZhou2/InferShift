@@ -1,0 +1,12 @@
+[
+  {
+    "Tenant":"team","Scope":"chat-prod","ID":"oncall","Kind":"feishu","Level":"critical",
+    "URL":"https://notifications.invalid/oncall","Secret":"",
+    "Address":"","From":"","To":"","User":"","Password":""
+  },
+  {
+    "Tenant":"team","Scope":"chat-prod","ID":"mail","Kind":"email","Level":"",
+    "URL":"","Secret":"","Address":"smtp.invalid:465",
+    "From":"monitor@example.invalid","To":"oncall@example.invalid","User":"","Password":""
+  }
+]

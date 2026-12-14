@@ -1,0 +1,14 @@
+{
+  "Action":"SAVE",
+  "RequestID":"define-inspection",
+  "Recipe":{
+    "ID":"inspection","Name":"首 Token 告警诊断","Version":0,"Enabled":true,
+    "Target":"east","Trigger":"ALARM","Signal":"TTFT","EverySec":0,"Plan":"",
+    "Steps":[
+      {"Kind":"CHECK","When":"ALWAYS","DelaySec":0},
+      {"Kind":"EVALUATE","When":"CRITICAL","DelaySec":0},
+      {"Kind":"WAIT","When":"ALWAYS","DelaySec":30},
+      {"Kind":"REPORT","When":"ALWAYS","DelaySec":0}
+    ]
+  }
+}

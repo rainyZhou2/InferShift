@@ -1,0 +1,240 @@
+openapi: 3.1.0
+info:
+  title: InferShift organization, drill series and read-only partition reviews
+  version: 1.0.0-rc.7
+  description: Strict JSON. Writes require a unique key equal to RequestID. Catalog changes never authorize traffic.
+security:
+  - mtls: []
+    bearer: []
+paths:
+  /v1/organization:
+    get:
+      operationId: organization
+      description: Only the operator named in DirectoryOwners for the authenticated tenant and scope.
+      responses:
+        '200':
+          description: One tenant tree, maximum eight levels.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Version, Units]
+                properties:
+                  Version: {$ref: '#/components/schemas/Version'}
+                  Units: {type: array, maxItems: 256, items: {$ref: '#/components/schemas/Unit'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: changeUnit
+      description: The sum of immediate children cannot exceed a parent in any dimension. Leaf changes update the project limit in the same transaction.
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [RequestID, Version, Unit]
+              additionalProperties: false
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Version: {$ref: '#/components/schemas/Version'}
+                Unit: {$ref: '#/components/schemas/Unit'}
+      responses:
+        '200':
+          description: Committed directory version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Version]
+                properties:
+                  Version: {$ref: '#/components/schemas/Version'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/drills:
+    get:
+      operationId: listDrills
+      responses:
+        '200':
+          description: Up to 50 series for this project, newest first
+          content:
+            application/json:
+              schema: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/Drill'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startDrill
+      parameters: [{$ref: '#/components/parameters/key'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DrillSpec', unevaluatedProperties: false}
+      responses:
+        '202':
+          description: Immutable job receipt. Poll Location for the latest state and individual results.
+          headers:
+            Location: {required: true, schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Drill'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/drills/{id}:
+    get:
+      operationId: readDrill
+      parameters: [{$ref: '#/components/parameters/id'}]
+      responses:
+        '200':
+          description: Results appear in submitted order, each bound to its digest.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Drill'
+                required: [Records]
+                properties:
+                  Records:
+                    type: array
+                    items:
+                      type: object
+                      required: [Domain, Verdict]
+                      properties:
+                        Domain: {$ref: '#/components/schemas/ID'}
+                        Verdict: {enum: [PASS, FAIL, UNKNOWN]}
+                        Result: {type: object}
+                        Error: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/drills/{id}/stop:
+    post:
+      operationId: stopDrill
+      parameters: [{$ref: '#/components/parameters/id'}, {$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Version]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Version: {$ref: '#/components/schemas/Version'}
+      responses:
+        '200':
+          description: Terminal receipt with completed results retained
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Drill'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/partitions:
+    get:
+      operationId: listPartitionReviews
+      responses:
+        '200':
+          description: Ten recent reports for this project
+          content:
+            application/json:
+              schema: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/Review'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: reviewPartitions
+      description: Up to 8 MiB, one operation per API process. Evaluation uses this project's catalog. Input uses only supplied data, ledger and snapshot time. Replay and Advisory only.
+      parameters: [{$ref: '#/components/parameters/key'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Evaluation:
+                  $ref: './evaluation.schema.json'
+                  properties: {mode: {enum: [Replay, Advisory]}}
+                Input: {$ref: './scale.schema.json#/$defs/input'}
+              oneOf:
+                - required: [Input]
+                - required: [Evaluation]
+      responses:
+        '200':
+          description: Read-only result, never a grant
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Review'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    mtls: {type: mutualTLS}
+    bearer: {type: http, scheme: bearer}
+  parameters:
+    id: {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/ID'}}
+    key: {in: header, name: Idempotency-Key, required: true, schema: {$ref: '#/components/schemas/ID'}}
+    version: {in: header, name: If-Match, required: true, schema: {type: string, pattern: '^"[0-9]+"$'}}
+  responses:
+    Error:
+      description: Invalid, forbidden, stale, conflict, busy or unavailable
+      content:
+        application/json:
+          schema: {$ref: './error.schema.json'}
+  schemas:
+    ID: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    Digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+    Version: {type: integer, minimum: 0, maximum: 9007199254740991}
+    Unit:
+      type: object
+      additionalProperties: false
+      required: [ID, Name, Parent, Owner, Quota]
+      properties:
+        ID: {$ref: '#/components/schemas/ID'}
+        Name: {type: string, minLength: 1, maxLength: 80}
+        Parent: {type: string, description: Empty for the root.}
+        Owner: {type: string, description: Empty for a group. Immutable initial operator for a project.}
+        Quota:
+          type: object
+          additionalProperties: false
+          required: [GPUs, RPS, InFlight]
+          properties:
+            GPUs: {type: integer, minimum: 1, maximum: 100000000}
+            RPS: {type: integer, minimum: 1, maximum: 1000000000}
+            InFlight: {type: integer, minimum: 1, maximum: 1000000000}
+    DrillSpec:
+      type: object
+      required: [RequestID, Snapshot, Class, Domains, RPS, ThresholdBPS]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Snapshot: {$ref: '#/components/schemas/Digest'}
+        Class: {$ref: '#/components/schemas/ID'}
+        Domains: {type: array, minItems: 1, maxItems: 32, uniqueItems: true, items: {$ref: '#/components/schemas/ID'}}
+        RPS: {type: integer, minimum: 1, maximum: 666}
+        ThresholdBPS: {type: integer, minimum: 100, maximum: 10000}
+    Drill:
+      $ref: '#/components/schemas/DrillSpec'
+      required: [Manifest, Requester, State, Created, Version, Digests]
+      properties:
+        Manifest: {type: object}
+        Requester: {type: string}
+        State: {enum: [QUEUED, RUNNING, STOPPED, DONE]}
+        Created: {type: integer}
+        Version: {$ref: '#/components/schemas/Version'}
+        Digests: {type: array, items: {$ref: '#/components/schemas/Digest'}}
+    Totals:
+      type: [object, 'null']
+      additionalProperties: {type: integer, minimum: 0}
+    Review:
+      type: object
+      required: [RequestID, Requester, Origin, Verdict, Reason, FrozenDigest, ResultDigest, Created, AsOf, Demand, Pools, Shards, Assigned, Unassigned, Interrupted]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Requester: {type: string}
+        Origin: {enum: [CATALOG, IMPORTED]}
+        Verdict: {enum: [CANDIDATE, BLOCKED, UNKNOWN]}
+        Reason: {type: string}
+        FrozenDigest: {type: string}
+        ResultDigest: {$ref: '#/components/schemas/Digest'}
+        Created: {type: integer}
+        AsOf: {type: integer}
+        Demand: {type: integer}
+        Pools: {type: integer}
+        Shards: {type: integer}
+        Assigned: {$ref: '#/components/schemas/Totals'}
+        Unassigned: {$ref: '#/components/schemas/Totals'}
+        Interrupted: {$ref: '#/components/schemas/Totals'}

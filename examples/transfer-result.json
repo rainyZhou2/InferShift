@@ -1,0 +1,16 @@
+{
+  "guarded": {
+    "violation": false,
+    "states": 11,
+    "terminal_reachable": true
+  },
+  "timeout_releases": {
+    "violation": true,
+    "exposure": 140,
+    "steps": [
+      "send-reduce",
+      "ack-timeout",
+      "raise-new"
+    ]
+  }
+}

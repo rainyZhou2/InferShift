@@ -1,0 +1,14 @@
+{
+  "Tenant": "team",
+  "Scope": "chat-prod",
+  "Issuer": "https://identity.invalid",
+  "ClientID": "infershift",
+  "AuthorizeURL": "https://identity.invalid/authorize",
+  "TokenURL": "https://identity.invalid/token",
+  "RedirectURL": "https://control.invalid/auth/callback",
+  "Bindings": [
+    {"External":"subject-a","Subject":"ops-a","Role":"operator"},
+    {"External":"subject-b","Subject":"review-b","Role":"approver"},
+    {"External":"subject-c","Subject":"executor-c","Role":"executor"}
+  ]
+}

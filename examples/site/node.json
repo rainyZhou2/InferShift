@@ -1,0 +1,4 @@
+{
+  "cluster":"east","pool":"p",
+  "node":{"uid":"node-1","name":"NVIDIA A100-SXM4-40GB","sku":"NVIDIA-A100-SXM4-40GB","count":2}
+}

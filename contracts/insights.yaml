@@ -1,0 +1,882 @@
+openapi: 3.1.0
+info:
+  title: InferShift offline experiments and scoped telemetry
+  version: 1.0.0-rc.7
+  description: Authenticated reads require operator, sre, automation or auditor. Writes use strict JSON with safe unsigned integers and explicit required fields. Omit unused optional fields.
+security:
+  - mtls: []
+    token: []
+paths:
+  /v1/insights/candidates/{id}:
+    get:
+      operationId: previewReplayCandidate
+      description: Read a candidate by its original evaluation request ID in the current scope.
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '200':
+          description: Immutable candidate reference and permitted replay input values
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [PlanID, RequestID, Digest, Snapshot, Proof, Failed, Classes, Pools, Domains]
+                properties:
+                  PlanID: {$ref: '#/components/schemas/ID'}
+                  RequestID: {$ref: '#/components/schemas/ID'}
+                  Digest: {$ref: '#/components/schemas/Hash'}
+                  Snapshot: {$ref: '#/components/schemas/Hash'}
+                  Proof: {$ref: '#/components/schemas/Hash'}
+                  Failed: &ids {type: array, items: {$ref: '#/components/schemas/ID'}}
+                  Classes: *ids
+                  Pools: *ids
+                  Domains: *ids
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/jobs/{id}/review:
+    post:
+      operationId: reviewExperimentalCalibration
+      description: Independent sre or operator review of a completed calibration report. Approval requires validated measurements and a current manifest. Approval stages an immutable revision without changing the active catalog.
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/version'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Version, Action, ReportHash]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Version: {type: integer, minimum: 1}
+                Action: {enum: [APPROVE, REJECT]}
+                ReportHash: {$ref: '#/components/schemas/Hash'}
+      responses:
+        '200':
+          description: Persisted independent review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Review'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/jobs/{id}/release:
+    post:
+      operationId: releaseExperimentalCalibration
+      description: Operator only. Publish the independently reviewed revision, invalidate it on drift, or restore the bound prior profile with a new revision. The job version and both digests must match.
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/version'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Version, Action, ReportHash, Candidate]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Version: {type: integer, minimum: 1}
+                Action: {enum: [PUBLISH, INVALIDATE, WITHDRAW]}
+                ReportHash: {$ref: '#/components/schemas/Hash'}
+                Candidate: {$ref: '#/components/schemas/Hash'}
+      responses:
+        '200':
+          description: Durable release receipt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Release'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/jobs:
+    get:
+      operationId: listExperiments
+      responses:
+        '200':
+          description: Latest 50 experiments in this scope
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Job'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: submitExperiment
+      description: Requires operator, sre or automation. Snapshot must be current unless Candidate references a frozen plan. Policy and calibration are pinned. Maximum 32 outstanding experiments per tenant.
+      parameters:
+        - {$ref: '#/components/parameters/key'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Experiment'}
+      responses:
+        '202':
+          description: Durable submission receipt
+          headers:
+            Location: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/jobs/{id}:
+    get:
+      operationId: getExperiment
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+      responses:
+        '200':
+          description: Job, frozen request and optional comparison
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Job'}
+                  - type: object
+                    required: [Input, Report]
+                    properties:
+                      Input: {$ref: '#/components/schemas/Experiment'}
+                      Report:
+                        oneOf:
+                          - {type: 'null'}
+                          - {$ref: '#/components/schemas/Comparison'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/jobs/{id}/cancel:
+    post:
+      operationId: cancelExperiment
+      description: The requester, operator or sre can cancel a queued or running job at its current version.
+      parameters:
+        - {$ref: '#/components/parameters/id'}
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/version'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Version]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Version: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Cancelled job
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/history:
+    get:
+      operationId: clusterHistory
+      parameters:
+        - {in: query, required: true, name: cluster, schema: {$ref: '#/components/schemas/ID'}}
+        - {in: query, name: hours, schema: {type: integer, enum: [1, 6, 24, 168], default: 1}}
+      responses:
+        '200':
+          description: Minute buckets through 24 hours and hourly buckets for seven days. Missing buckets are omitted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/History'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/export:
+    get:
+      operationId: scrapeClusterMetrics
+      responses:
+        '200':
+          description: Prometheus text gauges for the caller scope. Stale clusters expose only the fresh gauge.
+          content:
+            text/plain:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/forecast:
+    get:
+      operationId: projectDemand
+      parameters:
+        - {in: query, name: horizon, schema: {type: integer, minimum: 1, maximum: 3600, default: 300}}
+      responses:
+        '200':
+          description: Advisory projections per cluster. Unknown projections have no estimate.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Forecast'}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/costs:
+    get:
+      operationId: scopeCosts
+      parameters:
+        - {in: query, name: days, schema: {type: integer, enum: [1, 7, 30], default: 1}}
+      responses:
+        '200':
+          description: Estimated costs by UTC day of window end, in millionths of CNY
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Costs'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/rates:
+    post:
+      operationId: priceGPUTime
+      description: Operator only. Version is the current price version, initially zero.
+      parameters: &conditional
+        - {$ref: '#/components/parameters/key'}
+        - {$ref: '#/components/parameters/version'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Version, Cluster, MicrosPerGPUHour]
+              properties:
+                RequestID: {$ref: '#/components/schemas/ID'}
+                Version: {$ref: '#/components/schemas/UInt'}
+                Cluster: {$ref: '#/components/schemas/ID'}
+                MicrosPerGPUHour: {type: integer, minimum: 1, maximum: 1000000000}
+      responses:
+        '200':
+          description: Rate changes apply at the effective second. Intervals are split on effective seconds and unpriced time is tracked separately.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Rate'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/budget:
+    get:
+      operationId: budgetReport
+      description: Current project cost tree, aggregated over 30 UTC days using current membership.
+      responses:
+        '200':
+          description: Amounts in micro-CNY. Parent rows include descendants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Tenant, Scope, ThroughDay, Version, Days, Rows, Invoices, Purchases, Unallocated]
+                properties:
+                  Tenant: {$ref: '#/components/schemas/ID'}
+                  Scope: {$ref: '#/components/schemas/ID'}
+                  ThroughDay: {type: integer, description: Inclusive UTC day since the Unix epoch}
+                  Version: &amount {$ref: '#/components/schemas/UInt'}
+                  Days: {const: 30}
+                  Rows:
+                    type: array
+                    items:
+                      type: object
+                      required: [ID, Parent, Clusters, LimitMicros, State, EstimatedMicros, BilledMicros, ComputeMicros, NetworkMicros, StorageMicros, Incomplete]
+                      properties:
+                        ID: &identifier {$ref: '#/components/schemas/ID'}
+                        Parent: {type: string}
+                        Clusters: {type: array, items: *identifier}
+                        State: {enum: [UNKNOWN, OK, WARN, OVER]}
+                        Incomplete: {type: boolean}
+                        LimitMicros: *amount
+                        EstimatedMicros: *amount
+                        BilledMicros: *amount
+                        ComputeMicros: *amount
+                        NetworkMicros: *amount
+                        StorageMicros: *amount
+                  Invoices: {type: [array, 'null'], items: {$ref: '#/components/schemas/Invoice'}}
+                  Unallocated: {type: array, items: *identifier}
+                  Purchases:
+                    type: array
+                    items:
+                      type: object
+                      required: [Cluster, AddGPUs, HourlyMicros, ForecastHash]
+                      properties: {Cluster: *identifier, AddGPUs: *amount, HourlyMicros: *amount, ForecastHash: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: editBudget
+      description: Operator replaces this project's full cost tree. Maximum 8 levels and 8192 distinct assigned clusters in the project.
+      parameters: *conditional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [RequestID, Version, Centers]
+              additionalProperties: false
+              properties:
+                RequestID: *identifier
+                Version: *amount
+                Centers:
+                  type: array
+                  maxItems: 128
+                  items:
+                    type: object
+                    required: [ID, Parent, LimitMicros, Clusters]
+                    additionalProperties: false
+                    properties:
+                      ID: *identifier
+                      Parent: {anyOf: [*identifier, {const: ''}]}
+                      LimitMicros: {type: integer, minimum: 1, maximum: 9007199254740991}
+                      Clusters: {type: array, items: *identifier, uniqueItems: true, maxItems: 8192}
+      responses: &financialResult
+        '200':
+          description: New shared ledger version
+          content:
+            application/json:
+              schema: *amount
+        default: {$ref: '#/components/responses/Error'}
+  /v1/insights/invoices:
+    post:
+      operationId: recordInvoice
+      description: Operator only. One unique provider line within the last 30 UTC days. Maximum 8192 active lines. Version is shared with the cost tree.
+      parameters: *conditional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Invoice'}
+      responses: *financialResult
+  /v1/insights/usage:
+    post:
+      operationId: allocateTokenUsage
+      description: Registered observer only. Version refers to the cluster. Start and End are priced interval boundaries in UTC seconds. Strict deployments require the source digest, contiguous per-boot streams and first and last execution times in milliseconds. Send one complete vector of models per priced interval. First submissions require a window among the most recent 60 priced intervals ending less than an hour ago. Receipts are retained independently without automatic expiry per tenant, scope, cluster and RequestID. Reuse with another payload returns 409.
+      parameters: *conditional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Usage'}
+      responses:
+        '200':
+          description: Exact share assigned to the reported models
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [End, Micros, Tokens]
+                properties:
+                  End: {$ref: '#/components/schemas/UInt'}
+                  Micros: {$ref: '#/components/schemas/UInt'}
+                  Tokens: {$ref: '#/components/schemas/UInt'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    mtls: {type: mutualTLS}
+    token: {type: http, scheme: bearer}
+  parameters:
+    id: {in: path, name: id, required: true, schema: {$ref: '#/components/schemas/ID'}}
+    key:
+      in: header
+      name: Idempotency-Key
+      description: Equal to RequestID
+      required: true
+      schema: {$ref: '#/components/schemas/ID'}
+    version:
+      in: header
+      name: If-Match
+      description: Double quoted decimal Version
+      required: true
+      schema: {type: string, pattern: '^"[0-9]+"$'}
+  responses:
+    Error:
+      description: Invalid input, forbidden, missing, conflicting, stale, inapplicable, overloaded or unavailable
+      content:
+        application/json:
+          schema: {$ref: './openapi.yaml#/components/schemas/Error'}
+  schemas:
+    Invoice:
+      type: object
+      required: [RequestID, Version, ID, Cluster, Day, ComputeMicros, NetworkMicros, StorageMicros]
+      additionalProperties: false
+      properties:
+        RequestID: *identifier
+        ID: *identifier
+        Version: *amount
+        Cluster: *identifier
+        Day: *amount
+        ComputeMicros: &charge {type: integer, minimum: 0, maximum: 3002399751580330}
+        StorageMicros: *charge
+        NetworkMicros: *charge
+    ID: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    UInt: {type: integer, minimum: 0, maximum: 9007199254740991}
+    Hash: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+    Review:
+      type: object
+      required: [RequestID, Actor, Action, At, ReportHash]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Actor: {$ref: '#/components/schemas/ID'}
+        Action: {enum: [APPROVE, REJECT]}
+        At: {$ref: '#/components/schemas/UInt'}
+        ReportHash: {$ref: '#/components/schemas/Hash'}
+        Candidate: {$ref: '#/components/schemas/Hash'}
+    Release:
+      type: object
+      required: [RequestID, Actor, Action, At, Manifest]
+      properties:
+        RequestID: {$ref: '#/components/schemas/ID'}
+        Actor: {$ref: '#/components/schemas/ID'}
+        Action: {enum: [PUBLISH, INVALIDATE, WITHDRAW]}
+        At: {$ref: '#/components/schemas/UInt'}
+        Manifest: {$ref: '#/components/schemas/Job/properties/Manifest'}
+    Job:
+      type: object
+      required: [ID, InputHash, Requester, State, Failure, Workload, Code, Created, Started, Finished, Version, Attempt, Completed, Total, Manifest]
+      properties:
+        ID: {$ref: '#/components/schemas/ID'}
+        InputHash: {$ref: '#/components/schemas/Hash'}
+        ReportHash: {$ref: '#/components/schemas/Hash'}
+        Releases: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/Release'}}
+        Review: {$ref: '#/components/schemas/Review'}
+        Requester: {$ref: '#/components/schemas/ID'}
+        State: {enum: [QUEUED, RUNNING, SUCCEEDED, CANCELLED, FAILED]}
+        Failure: {$ref: '#/components/schemas/ID'}
+        Workload: {type: string}
+        Code: {type: string}
+        Created: &uint {$ref: '#/components/schemas/UInt'}
+        Started: *uint
+        Finished: *uint
+        Version: *uint
+        Attempt: *uint
+        Completed: *uint
+        Total: *uint
+        Manifest:
+          type: object
+          required: [Snapshot, Policy, Calibration, Revision, PolicyVersion, CalibrationVersion]
+          properties:
+            Snapshot: &hash {$ref: '#/components/schemas/Hash'}
+            Policy: *hash
+            Calibration: *hash
+            Revision: *uint
+            PolicyVersion: *uint
+            CalibrationVersion: *uint
+    Strategy: {enum: [queue, cold, affinity, round-robin]}
+    Experiment:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Snapshot, Class, Failure, RPS, Seconds, FailureSec, DownSec, DeadlineMS, Retries, Seed, Trace, Workload, Strategies, MaxBatch, BatchTokens, Hardware, Faults, Measurements]
+      properties:
+        RequestID: &id {$ref: '#/components/schemas/ID'}
+        Snapshot: *hash
+        Class: *id
+        Failure: *id
+        RPS: {type: integer, minimum: 1, maximum: 4000}
+        Seconds: {type: integer, minimum: 5, maximum: 180}
+        FailureSec: {type: integer, minimum: 0, maximum: 179}
+        DownSec: {type: integer, minimum: 1, maximum: 180}
+        DeadlineMS: {type: integer, minimum: 100, maximum: 60000}
+        Retries: {type: integer, minimum: 0, maximum: 3}
+        Seed: *uint
+        Trace: {type: array, maxItems: 20000, items: {$ref: './openapi.yaml#/components/schemas/Arrival'}}
+        Traffic:
+          type: array
+          minItems: 1
+          maxItems: 127
+          items:
+            type: object
+            required: [Class, Protected, Trace]
+            additionalProperties: false
+            properties:
+              Class: *id
+              Protected: {type: boolean}
+              Trace: {type: array, minItems: 1, maxItems: 20000, items: {$ref: './openapi.yaml#/components/schemas/Arrival'}}
+        Contexts:
+          type: array
+          minItems: 1
+          maxItems: 20000
+          items:
+            type: object
+            additionalProperties: false
+            required: [Prefix, SharedTokens, MediaTokens, MediaBytes]
+            properties:
+              Prefix: {type: string, maxLength: 63}
+              SharedTokens: *uint
+              MediaTokens: *uint
+              MediaBytes: *uint
+        Workload: {enum: [steady, burst, long-tail, ramp, trace]}
+        Strategies: {type: array, minItems: 1, maxItems: 4, uniqueItems: true, items: {$ref: '#/components/schemas/Strategy'}}
+        MaxBatch: {type: integer, minimum: 1, maximum: 20000}
+        BatchTokens: {type: integer, minimum: 1, maximum: 10000000}
+        Hardware: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/Hardware'}}
+        Faults:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [Domain, StartSec, DownSec]
+            properties:
+              Domain: *id
+              StartSec: {type: integer, minimum: 0, maximum: 179}
+              DownSec: {type: integer, minimum: 1, maximum: 180}
+        Measurements: {type: array, maxItems: 1024, items: {$ref: '#/components/schemas/Measurement'}}
+        MeasurementSource: *id
+        Candidate:
+          type: object
+          description: Requires Strategies [queue, cold]. Failure must belong to this decision's failure set. Each snapshot scenario is compared with the candidate on the identical trajectory.
+          additionalProperties: false
+          required: [RequestID, PlanID, Digest, PropagationMS, DrainMS]
+          properties:
+            RequestID: *id
+            PlanID: *id
+            Digest: *hash
+            PropagationMS: {type: integer, minimum: 0, maximum: 60000}
+            DrainMS: {type: integer, minimum: 0, maximum: 60000}
+      dependentSchemas:
+        Candidate:
+          properties:
+            Strategies: {const: [queue, cold]}
+        MeasurementSource:
+          properties:
+            Measurements: {minItems: 1}
+      if:
+        properties: {Workload: {const: trace}}
+      then:
+        properties: {Trace: {minItems: 1}}
+      else:
+        properties: {Trace: {maxItems: 0}}
+    Hardware:
+      type: object
+      additionalProperties: false
+      required: [Pool, GPU, GPUs, MemoryMiB, ParametersM, WeightBits, TP, PP, KVBytesPerToken, PageTokens, RTTMS, LinkMBps]
+      properties:
+        Pool: *id
+        GPU: *id
+        GPUs: {type: integer, minimum: 1, maximum: 4096}
+        MemoryMiB: {type: integer, minimum: 1, maximum: 1000000}
+        ParametersM: {type: integer, minimum: 1, maximum: 10000000}
+        WeightBits: {type: integer, enum: [2, 3, 4, 8, 16, 32]}
+        TP: {type: integer, minimum: 1, maximum: 256}
+        PP: {type: integer, minimum: 1, maximum: 256}
+        KVBytesPerToken: {type: integer, minimum: 1, maximum: 10000000}
+        PageTokens: {type: integer, minimum: 1, maximum: 4096}
+        RTTMS: {type: integer, minimum: 0, maximum: 60000}
+        LinkMBps: {type: integer, minimum: 1, maximum: 10000000}
+        Performance:
+          type: object
+          additionalProperties: false
+          required: [DP, EP, Experts, ActiveExperts, CollectiveBytes, NVLinkMBps, RDMAMBps, CacheTokens, CacheTTLMS, Points]
+          properties:
+            DP: *uint
+            EP: *uint
+            Experts: *uint
+            ActiveExperts: *uint
+            CollectiveBytes: *uint
+            NVLinkMBps: *uint
+            RDMAMBps: *uint
+            CacheTokens: *uint
+            CacheTTLMS: *uint
+            Points:
+              type: array
+              minItems: 1
+              maxItems: 64
+              items:
+                type: object
+                additionalProperties: false
+                required: [Batch, Context, PrefillPerStep, TPOTMS, TTFTMS]
+                properties: {Batch: *uint, Context: *uint, PrefillPerStep: *uint, TPOTMS: *uint, TTFTMS: *uint}
+        Split:
+          type: object
+          description: Prefill and decode partitions must each contain at least one complete TP times PP group within the same pool.
+          additionalProperties: false
+          required: [PrefillGPUs, HandoffMS]
+          properties:
+            PrefillGPUs: {type: integer, minimum: 1, maximum: 4095}
+            HandoffMS: {type: integer, minimum: 1, maximum: 60000}
+    Measurement:
+      type: object
+      additionalProperties: false
+      required: [Key, Incident, At, Holdout, PredictedMS, ActualMS, PredictedTPOT, ActualTPOT, PredictedRPS, ActualRPS]
+      properties:
+        Key: *id
+        Incident: *id
+        At: {type: integer, minimum: 1}
+        Holdout: {type: boolean}
+        PredictedMS: &ms {type: integer, minimum: 1, maximum: 60000}
+        ActualMS: *ms
+        PredictedTPOT: *ms
+        ActualTPOT: *ms
+        PredictedRPS: &rate {type: integer, minimum: 1, maximum: 10000000}
+        ActualRPS: *rate
+    RunSummary:
+      type: object
+      required: [Logical, Attempts, Retries, Delivered, Good, Rejected, Timeout, Interrupted, Cancelled]
+      properties:
+        Logical: *uint
+        Attempts: *uint
+        Retries: *uint
+        Delivered: *uint
+        Good: *uint
+        Rejected: *uint
+        Timeout: *uint
+        Interrupted: *uint
+        Cancelled: *uint
+    Validation:
+      type: object
+      required: [Scenario, State, Gaps, Baseline, Cold, Candidate, First, Stages]
+      properties:
+        Scenario: *id
+        State: {enum: [OBSERVED, UNKNOWN, VIOLATION]}
+        Gaps: *ids
+        Baseline: {$ref: '#/components/schemas/RunSummary'}
+        Cold: {$ref: '#/components/schemas/RunSummary'}
+        Candidate: {$ref: '#/components/schemas/RunSummary'}
+        First:
+          type: [object, 'null']
+          required: [Reason, Resource, Pool, AtMS, ArrivalMS, Sequence, Actual, Limit]
+          properties:
+            Reason: {type: string}
+            Pool: {type: string}
+            Resource: {type: string}
+            AtMS: *uint
+            ArrivalMS: *uint
+            Sequence: *uint
+            Actual: *uint
+            Limit: *uint
+        Stages:
+          type: array
+          items:
+            type: object
+            required: [OffsetMS, StartMS, LastReleaseMS, Attempts, Retries, UnassignedRPS, Charges, Routes]
+            properties:
+              Delivered: *uint
+              Groups: {type: object, additionalProperties: *uint}
+              OffsetMS: *uint
+              StartMS: *uint
+              LastReleaseMS: *uint
+              Attempts: *uint
+              Retries: *uint
+              UnassignedRPS: *uint
+              Charges: {type: object, additionalProperties: *uint}
+              Routes:
+                type: array
+                items:
+                  type: object
+                  required: [Limit, Starts, Retries, PeakInFlight]
+                  properties:
+                    Limit: {$ref: './openapi.yaml#/components/schemas/Decision/properties/steps/items/properties/limits/items'}
+                    Starts: *uint
+                    Retries: *uint
+                    PeakInFlight: *uint
+    Comparison:
+      type: object
+      required: [Version, Policy, Calibration, TraceHash, Fits, Runs]
+      properties:
+        State: {enum: [UNKNOWN]}
+        Reason: {enum: [partition-unavailable, insufficient-samples]}
+        Version: {type: string}
+        Policy: *hash
+        Calibration: *hash
+        TraceHash: *hash
+        Validation: {type: array, items: {$ref: '#/components/schemas/Validation'}}
+        Fits:
+          type: array
+          items:
+            type: object
+            required: [Key, Training, Holdout, TTFTMS, TPOTMS, MaxRPS, TTFTErrorMS, TPOTErrorMS, RPSError]
+            properties:
+              Key: *id
+              Source: {type: string}
+              Status: {enum: [VALIDATED, UNVERIFIED, DRIFT]}
+              TrainingFrom: *uint
+              TrainingTo: *uint
+              HoldoutFrom: *uint
+              HoldoutTo: *uint
+              DataHash: *hash
+              DeploymentHash: *hash
+              HardwareHash: {type: string}
+              ValidUntil: *uint
+              SafeRPS: *uint
+              MaxInput: *uint
+              MaxOutput: *uint
+              Training: *uint
+              Holdout: *uint
+              TTFTMS: *uint
+              TPOTMS: *uint
+              MaxRPS: *uint
+              TTFTErrorMS: *uint
+              TPOTErrorMS: *uint
+              RPSError: *uint
+        Runs:
+          type: array
+          minItems: 0
+          maxItems: 4
+          items:
+            type: object
+            required: [Strategy, Logical, Attempts, Delivered, Good, Rejected, Timeout, Interrupted, Cancelled, Retries, TTFT99, TPOT99, PeakKV, PeakQueue, PrefillTokens, ReusedTokens, GeneratedTokens, Series, ByPool]
+            properties:
+              Groups:
+                type: object
+                additionalProperties:
+                  type: object
+                  required: [Logical, Delivered, Good, LowPPM, HighPPM]
+                  properties:
+                    Logical: *uint
+                    Delivered: *uint
+                    Good: *uint
+                    LowPPM: {type: integer, minimum: 0, maximum: 1000000}
+                    HighPPM: {type: integer, minimum: 0, maximum: 1000000}
+              Strategy: {enum: [queue, cold, affinity, round-robin, candidate]}
+              HandoffBytes: *uint
+              CollectiveBytes: *uint
+              MediaTokens: *uint
+              Evictions: *uint
+              Handoffs: *uint
+              Logical: *uint
+              Attempts: *uint
+              Delivered: *uint
+              Good: *uint
+              Rejected: *uint
+              Timeout: *uint
+              Interrupted: *uint
+              Cancelled: *uint
+              Retries: *uint
+              TTFT99: *uint
+              TPOT99: *uint
+              PeakKV: *uint
+              PeakQueue: *uint
+              PrefillTokens: *uint
+              ReusedTokens: *uint
+              GeneratedTokens: *uint
+              Series: {$ref: './openapi.yaml#/components/schemas/SimulationMetrics/properties/Series'}
+              ByPool: {type: object, additionalProperties: *uint}
+    History:
+      type: object
+      required: [Cluster, Pool, From, To, StepSec, Count, Eligible, Good, Measured, MissingLatency, SingleToken, Series]
+      properties:
+        Cluster: *id
+        Pool: *id
+        From: *uint
+        To: *uint
+        StepSec: {enum: [60, 3600]}
+        Count: *uint
+        Eligible: *uint
+        Good: *uint
+        Measured: *uint
+        MissingLatency: *uint
+        SingleToken: *uint
+        Series:
+          type: array
+          items:
+            type: object
+            required: [At, Last, Stable, Count, Eligible, Good, Measured, MissingLatency, SingleToken, GPUs, Util, KV, RPS, TTFT, TPOT, Active]
+            properties:
+              At: *uint
+              Last: *uint
+              Stable: {type: boolean}
+              Count: *uint
+              Eligible: *uint
+              Good: *uint
+              Measured: *uint
+              MissingLatency: *uint
+              SingleToken: *uint
+              GPUs: *uint
+              Util: *uint
+              KV: *uint
+              RPS: *uint
+              TTFT: *uint
+              TPOT: *uint
+              Active: *uint
+    Forecast:
+      type: object
+      required: [Cluster, State, Reason, DataHash, From, To, HorizonSec, StepSec, Samples, Holdout, ErrorUtil, ErrorKV, Estimate]
+      properties:
+        Cluster: *id
+        State: {enum: [UNKNOWN, ADVISORY]}
+        Reason: {type: string}
+        DataHash: {type: string}
+        From: *uint
+        To: *uint
+        HorizonSec: *uint
+        StepSec: {enum: [0, 60]}
+        Samples: *uint
+        Holdout: *uint
+        ErrorUtil: *uint
+        ErrorKV: *uint
+        Estimate:
+          type: [object, 'null']
+          required: [RPS, Util, KV, ErrorRPS, ErrorUtil, ErrorKV, AddGPUs, ExhaustSec, Bottleneck, Advice]
+          properties:
+            RPS: *uint
+            Util: *uint
+            KV: *uint
+            ErrorRPS: *uint
+            ErrorUtil: *uint
+            ErrorKV: *uint
+            AddGPUs: *uint
+            ExhaustSec: {type: [integer, 'null'], minimum: 0}
+            Bottleneck: {enum: ['', GPU, KV]}
+            Advice: {type: string}
+    Rate:
+      type: object
+      required: [Version, Effective, MicrosPerGPUHour]
+      properties:
+        Version: *uint
+        Effective: *uint
+        MicrosPerGPUHour: *uint
+    Usage:
+      type: object
+      additionalProperties: false
+      required: [RequestID, Cluster, Version, Start, End, Models]
+      properties:
+        RequestID: *id
+        Cluster: *id
+        Version: {type: integer, minimum: 1}
+        Start: {type: integer, minimum: 1}
+        End: {type: integer, minimum: 1}
+        FirstMS: *uint
+        LastMS: *uint
+        SourceDigest: *hash
+        Streams:
+          type: array
+          minItems: 1
+          maxItems: 16384
+          items:
+            type: object
+            required: [source, boot, first, last]
+            additionalProperties: false
+            properties:
+              source: *id
+              boot: *id
+              first: {type: integer, minimum: 1, maximum: 9007199254740991}
+              last: {type: integer, minimum: 1, maximum: 9007199254740991}
+        Models:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: object
+            required: [Model, Input, Output]
+            additionalProperties: false
+            properties:
+              Model: *id
+              Input: {type: integer, minimum: 0, maximum: 1000000000}
+              Output: {type: integer, minimum: 0, maximum: 1000000000}
+    Costs:
+      type: object
+      required: [Scope, Currency, Days, Micros, Clusters]
+      properties:
+        Scope: *id
+        Currency: {const: CNY}
+        Days: *uint
+        Micros: *uint
+        Clusters:
+          type: array
+          items:
+            type: object
+            required: [Cluster, Advice, Rate, GPUSeconds, UnpricedGPUSeconds, GapSeconds, IdleGPUSeconds, IdleHundredths, Micros, MeteredMicros, Tokens, Allocations, MicrosPerMillion]
+            properties:
+              Cluster: *id
+              Advice: {type: string}
+              Rate: {$ref: '#/components/schemas/Rate'}
+              GPUSeconds: *uint
+              UnpricedGPUSeconds: *uint
+              GapSeconds: *uint
+              IdleGPUSeconds: *uint
+              IdleHundredths: *uint
+              Micros: *uint
+              MeteredMicros: *uint
+              Tokens: *uint
+              MicrosPerMillion: {type: [integer, 'null'], minimum: 0}
+              Allocations:
+                type: object
+                additionalProperties:
+                  type: object
+                  required: [Input, Output, Micros]
+                  properties:
+                    Input: *uint
+                    Output: *uint
+                    Micros: *uint

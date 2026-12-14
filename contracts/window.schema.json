@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "window",
+  "type": "object",
+  "required": ["requestId", "planDigest", "endUnix", "samples", "delivered", "ttftP99ms", "tpotP99ms", "mature", "resourcesHealthy"],
+  "properties": {
+    "watermark": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "streams": {"type": "array", "minItems": 1, "maxItems": 16384, "items": {"type": "object", "additionalProperties": false, "required": ["source", "boot", "first", "last"], "properties": {"source": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, "boot": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, "first": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "last": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}}}},
+    "sourceDigest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "groups": {"type": "array", "maxItems": 4160, "items": {"type": "object", "required": ["Route", "Samples", "Delivered", "Joint", "TTFT", "TPOT"], "properties": {"Route": {"type": "string"}, "Samples": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "Delivered": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "Joint": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "TTFT": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "TPOT": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}}, "additionalProperties": false}},
+    "requestId": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"},
+    "planDigest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "endUnix": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "samples": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "delivered": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "ttftP99ms": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "tpotP99ms": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "mature": {"type": "boolean"},
+    "resourcesHealthy": {"type": "boolean"}
+  },
+  "additionalProperties": false
+}

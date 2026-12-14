@@ -1,0 +1,14 @@
+{
+  "cluster":"east","pool":"p","firstStart":1800000000,"bridgeSeconds":30,
+  "nodes":[{"uid":"node-1","name":"NVIDIA A100-SXM4-40GB","sku":"NVIDIA-A100-SXM4-40GB","count":2}],
+  "engines":[
+    {"kind":"vllm","target":"blue","endpoint":"https://engine-east.invalid","labels":{"model_name":"chat"}}
+  ],
+  "streams":[
+    {
+      "binding":{"cluster":"east","pool":"p","generation":1,"model":"chat","target":"blue","group":"live","revision":2,"route":"gw/p/chat"},
+      "sources":{"client1":"client","gateway1":"gateway","engine1":"engine"}
+    }
+  ],
+  "options":{"outputs":["deployment"],"limits":{"TTFTms":150,"TPOTms":45}}
+}

@@ -1,0 +1,3663 @@
+openapi: 3.1.0
+info:
+  title: InferShift control API
+  version: 1.0.0-rc.7
+security:
+- mtls: []
+  bearer: []
+- mtls: []
+  sessionCookie: []
+  consoleHeader: []
+paths:
+  /v1/plans/{plan}/execution:
+    get:
+      operationId: executionReceipts
+      parameters:
+        - {in: path, name: plan, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Last confirmed gateway counters, requested limit and group activation status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Plan, State, At, ObservedAt, Reserved, Group, Entries, Windows, LastWindow]
+                properties:
+                  Plan: {type: string}
+                  State: {type: string}
+                  Group: {type: string}
+                  AtomicDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+                  IssuanceAudit: {$ref: '#/components/schemas/SigningAudit'}
+                  PermitAudit: {$ref: '#/components/schemas/SigningAudit'}
+                  PermitUntil:
+                    type: integer
+                    minimum: 1
+                    description: Active group permit expiry in Unix seconds. Absence gives no evidence of activation.
+                  At: {type: integer}
+                  ObservedAt: {type: integer}
+                  LastWindow: {type: integer}
+                  Windows: {type: integer}
+                  Reserved: {type: boolean}
+                  Entries:
+                    type: array
+                    maxItems: 4096
+                    items:
+                      type: object
+                      required: [Route, GrantID, Status, IntentRPS, Seq]
+                      properties:
+                        Route: {type: string}
+                        GrantID: {type: string}
+                        Status: {enum: [PENDING, UNCONFIRMED, FROZEN, DRAINING, DRAINED, LEASED]}
+                        IntentRPS: {type: integer}
+                        Seq: {type: integer}
+                        Observed:
+                          type: object
+                          required: [Digest, Limit, Active, Frozen, Drained]
+                          properties:
+                            Digest: {type: string}
+                            Group: {type: string}
+                            LeaseUntil: {type: integer}
+                            Accepted: {type: integer}
+                            Completed: {type: integer}
+                            Settled: {type: integer}
+                            Active: {type: integer}
+                            Limit: {type: object}
+                            Frozen: {type: boolean}
+                            Drained: {type: boolean}
+        default: {description: No confirmed execution view}
+  /v1/shares/{resource}:
+    get:
+      operationId: localPartitionStatement
+      parameters:
+        - {in: path, name: resource, required: true, schema: {type: string}}
+        - {in: query, name: after, schema: {type: string}}
+      responses:
+        '200':
+          description: Up to 40 transfers of a partition referenced by this scope
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Resource, Partition, Cell, Epoch, Total, Share, Used, Entries, Next]
+                properties:
+                  Resource: {type: string}
+                  Partition: {type: string}
+                  Cell: {type: string}
+                  Epoch: {type: integer}
+                  Total: {type: integer}
+                  Share: {type: integer}
+                  Used: {type: integer}
+                  Next: {type: string}
+                  Entries:
+                    type: array
+                    maxItems: 40
+                    items:
+                      type: object
+                      required: [ID, From, To, Units, Batch, Direction]
+                      properties:
+                        ID: {type: string}
+                        From: {type: string}
+                        To: {type: string}
+                        Units: {type: integer}
+                        Batch: {type: string}
+                        Direction: {enum: [DEBIT, CREDIT]}
+        default: {description: Inaccessible or inconsistent partition}
+  /v1/capacity:
+    get:
+      operationId: capacityView
+      responses:
+        '200':
+          description: Domain resource view excluding client payloads. Unknown state never advertises free capacity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Snapshot, State, At, Resources]
+                properties:
+                  Snapshot: {type: string}
+                  At: {type: integer}
+                  State: {enum: [OBSERVED, UNKNOWN]}
+                  Resources:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [Kind, Protected, Pending, Backlog, Ceiling, Used, Free, Deficit]
+                      properties:
+                        Kind: {type: string}
+                        Protected: {type: integer}
+                        Pending: {type: integer}
+                        Backlog: {type: integer}
+                        Partition: {type: string}
+                        PhysicalFree: {type: integer}
+                        Reason: {type: string}
+                        Ceiling: {type: integer}
+                        Used: {type: integer}
+                        Free: {type: integer}
+                        Deficit: {type: integer}
+  /v1/topology:
+    post:
+      operationId: recordTopology
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Cluster, Pool, Hardware, Config, Generation, Sequence, Watermark, SkewMS, Edges, Resources, Down]
+              properties:
+                RequestID: {type: string}
+                Cluster: {type: string}
+                Pool: {type: string}
+                Hardware: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+                Config: {type: string}
+                Generation: {type: integer, minimum: 1}
+                Sequence: {type: integer, minimum: 1}
+                Watermark: {type: integer, minimum: 1}
+                SkewMS: {type: integer, minimum: 0, maximum: 1000}
+                Edges: {type: object, additionalProperties: {type: array, items: {type: string}}}
+                Down: {type: array, items: {type: string}}
+                Resources:
+                  type: object
+                  additionalProperties:
+                    type: object
+                    additionalProperties: false
+                    required: [Capacity, Protected, InFlight, External, Backlog]
+                    properties:
+                      Capacity: {type: integer, minimum: 0}
+                      Protected: {type: integer, minimum: 0}
+                      InFlight: {type: integer, minimum: 0}
+                      External: {type: integer, minimum: 0}
+                      Backlog: {type: integer, minimum: 0}
+      responses:
+        '202':
+          description: Observation stored without moving current
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /v1/surveys:
+    post:
+      operationId: changeSurvey
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Action, Snapshot, Digest]
+              properties:
+                RequestID: {type: string}
+                Action: {enum: [PREVIEW, PUBLISH]}
+                Snapshot: {type: string}
+                Digest: {type: string, description: Empty on preview}
+      responses:
+        '200':
+          description: Immutable candidate or independently approved publication
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SurveyPreview'}
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /v1/surveys/{digest}:
+    get:
+      operationId: inspectSurvey
+      parameters:
+        - {name: digest, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Candidate from this tenant and scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SurveyPreview'}
+  /v1/plans:
+    get:
+      operationId: findPlans
+      parameters:
+        - {in: query, name: after, schema: {type: string}}
+        - {in: query, name: id, schema: {type: string}}
+        - {in: query, name: state, schema: {type: string}}
+      responses:
+        '200':
+          description: Up to 50 matches and an opaque continuation cursor
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Next: {type: string}
+                  Plans: {$ref: '#/components/schemas/Console/properties/Plans'}
+                required: [Next, Plans]
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /v1/plans/{planId}/requirements:
+    get:
+      operationId: observationRequirements
+      parameters:
+        - {name: planId, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Observer only. Next aligned 30 second window and required group keys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ID, Digest, Applied, NextEnd, TTFTms, TPOTms, MinSamples, Groups]
+                properties:
+                  ID: {type: string}
+                  Digest: {type: string}
+                  Applied: {type: integer}
+                  NextEnd: {type: integer}
+                  TTFTms: {type: integer}
+                  TPOTms: {type: integer}
+                  MinSamples: {type: integer}
+                  Groups: {type: array, maxItems: 4160, uniqueItems: true, items: {type: string}}
+  /v1/shadow:
+    post:
+      operationId: reportShadow
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [RequestID, Cluster, Snapshot, SourceDigest, Generation, End, Watermark, Classes]
+              properties:
+                RequestID: {type: string}
+                Cluster: {type: string}
+                Snapshot: {type: string}
+                SourceDigest: {type: string}
+                Generation: {type: integer, minimum: 1}
+                End: {type: integer}
+                Watermark: {type: integer}
+                Classes:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [Class, Samples, Good, MaxInput, MaxOutput]
+                    properties:
+                      Class: {type: string}
+                      Samples: {type: integer, minimum: 1}
+                      Good: {type: integer, minimum: 0}
+                      MaxInput: {type: integer, minimum: 1}
+                      MaxOutput: {type: integer, minimum: 1}
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /v1/evaluations:
+    post:
+      operationId: evaluate
+      description: Set atomicShards to true only for a new Guarded plan on a managed region with strict observations and at least two eligible ingress shards. The published snapshot can contain up to 2000 pools. An atomic group may contain up to 4096 routes and each managed ingress up to 256. Offline reviews cannot authorize traffic.
+      parameters:
+      - name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: header
+      responses:
+        '202':
+          description: Asynchronous operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Evaluation'
+  /v1/operations/{operationId}:
+    get:
+      operationId: getOperation
+      parameters:
+      - name: operationId
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: path
+      responses:
+        '200':
+          description: Read result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/decisions/{requestId}:
+    get:
+      operationId: getDecision
+      parameters:
+      - name: requestId
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: path
+      responses:
+        '200':
+          description: Read result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Plan-Digest:
+              schema:
+                type: string
+            Plan-State:
+              schema:
+                type: string
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/plans/{planId}/transitions:
+    post:
+      operationId: transition
+      parameters:
+      - name: planId
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: path
+      - name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: header
+      - name: If-Match
+        required: true
+        schema:
+          type: string
+        in: header
+      responses:
+        '202':
+          description: Asynchronous operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transition'
+  /v1/plans/{planId}/windows:
+    post:
+      operationId: observeWindow
+      parameters:
+      - name: planId
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: path
+      - name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: header
+      responses:
+        '202':
+          description: Asynchronous operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Operation'
+          headers:
+            ETag:
+              schema:
+                type: string
+            Location:
+              schema:
+                type: string
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Window'
+  /v1/plans/{planId}/audit:
+    get:
+      operationId: getPlanAudit
+      parameters:
+      - name: planId
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: path
+      - name: after
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+      responses:
+        '200':
+          description: Read result
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/evidence/{digest}:
+    get:
+      operationId: getEvidence
+      parameters:
+      - name: digest
+        required: true
+        schema:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        in: path
+      responses:
+        '200':
+          description: Read result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Cells:
+                    type: object
+                    maxProperties: 2000
+                    additionalProperties:
+                      type: array
+                      minItems: 1
+                      maxItems: 256
+                      uniqueItems: true
+                      items: {type: string}
+                  Charges:
+                    type: object
+                    additionalProperties: {type: integer, minimum: 1, maximum: 9007199254740991}
+                  AtomicShards:
+                    description: Ordered by ingress. Routes must exactly cover the first step in per-ingress order and match Cells. The summed charges must equal Charges.
+                    type: array
+                    minItems: 2
+                    maxItems: 2000
+                    items:
+                      type: object
+                      required: [Ingress, Routes, Charges, Digest]
+                      properties:
+                        Ingress: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+                        Routes:
+                          type: array
+                          minItems: 1
+                          maxItems: 256
+                          uniqueItems: true
+                          items: {type: string}
+                        Charges:
+                          type: object
+                          minProperties: 1
+                          additionalProperties: {type: integer, minimum: 1, maximum: 9007199254740991}
+                        Digest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+                      additionalProperties: false
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/console:
+    get:
+      operationId: readConsole
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Console'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/clusters:
+    post:
+      operationId: changeCluster
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+      parameters:
+      - name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: header
+      - name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[0-9]+"$
+        in: header
+  /v1/telemetry:
+    post:
+      operationId: reportCluster
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClusterResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Report'
+      parameters:
+      - name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: header
+      - name: If-Match
+        required: true
+        schema:
+          type: string
+          pattern: ^"[0-9]+"$
+        in: header
+  /v1/simulations:
+    post:
+      operationId: simulateInference
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulationResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Scenario'
+      parameters:
+      - name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        in: header
+  /v1/fleet:
+    get:
+      operationId: readFleetPage
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetPage'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+  /v1/access:
+    get:
+      operationId: readProject
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessView'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: credential
+        in: query
+        description: Exact credential ID, mutually exclusive with after. Returns public metadata only.
+        schema: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+    post:
+      operationId: changeProject
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectChange'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[0-9]+"$
+  /v1/access/keys:
+    post:
+      operationId: changeCredential
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeyChange'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+  /v1/activity:
+    get:
+      operationId: searchActivity
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityView'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+  /v1/channels:
+    get:
+      operationId: readChannels
+      parameters:
+      - {name: channel, in: query, description: Channel ID or ~ for the relay., schema: {type: string}}
+      - {name: state, in: query, schema: {type: string, enum: [PENDING, RETRYING, BLOCKED]}}
+      - {name: after, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelsView'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: changeChannel
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelChange'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+  /v1/workflows/{run}/steps/{step}:
+    get:
+      operationId: readWorkflowStep
+      parameters:
+      - {name: run, in: path, required: true, schema: {type: string}}
+      - {name: step, in: path, required: true, description: Per-step RequestID., schema: {type: string}}
+      responses:
+        '200':
+          description: Verified step evidence and captured samples.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Evidence]
+                additionalProperties: false
+                properties:
+                  Evidence: {$ref: '#/components/schemas/StepEvidence'}
+                  Preview: {$ref: '#/components/schemas/Decision'}
+                  Sample: {$ref: '#/components/schemas/Sample'}
+                  Readback: {$ref: '#/components/schemas/Sample'}
+                  Proof: {type: object}
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /v1/workflows:
+    get:
+      operationId: readWorkflows
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlowView'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+    post:
+      operationId: changeWorkflow
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlowChange'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[0-9]+"$
+  /v1/incidents/{cluster}/{alarm}:
+    get:
+      operationId: readIncident
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentView'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: cluster
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      - name: alarm
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      - name: after
+        in: query
+        description: Cursor returned as NextHistory.
+        schema: {type: string}
+  /v1/incidents:
+    get:
+      operationId: searchIncidents
+      parameters:
+      - {name: cluster, in: query, schema: {type: string}}
+      - {name: alarm, in: query, description: Requires cluster for exact lookup., schema: {type: string}}
+      - {name: after, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Incident archive and retained reviews in this scope.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentPage'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: updateReview
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionResult'
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewChange'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[0-9]+"$
+  /v1/checks:
+    get:
+      operationId: readPlanReadiness
+      parameters:
+      - {name: after, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Active reservations with measured control state duration and path coverage. Negative durations mean unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [At, Next, Plans]
+                properties:
+                  At: {type: integer}
+                  Next: {type: string}
+                  JobsReady: {type: boolean}
+                  Jobs:
+                    type: array
+                    items:
+                      type: object
+                      required: [Queue, Workers]
+                      properties:
+                        Queue: {type: string}
+                        Workers: {type: integer, minimum: 0}
+                  Plans:
+                    type: array
+                    maxItems: 32
+                    items:
+                      type: object
+                      required: [ID, State, Window, AgeSec, ReadbackSec, Routes, Covered, Regional]
+                      additionalProperties: false
+                      properties:
+                        ID: {type: string}
+                        State: {type: string}
+                        Window: {type: string, enum: [INACTIVE, MISSING, FRESH, STALE]}
+                        AgeSec: {type: integer, minimum: -1}
+                        ReadbackSec: {type: integer, minimum: -1}
+                        Routes: {type: integer, minimum: 0, maximum: 4096}
+                        Covered: {type: integer, minimum: 0, maximum: 4096}
+                        Regional: {type: boolean}
+                        Serving: {type: boolean}
+        default:
+          description: Rejected or unavailable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /v1/stream:
+    get:
+      operationId: subscribe
+      parameters:
+      - name: Last-Event-ID
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: SSE refresh, clusters, pulse, reauth
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/config:
+    get:
+      operationId: loginConfiguration
+      security:
+      - mtls: []
+      responses:
+        '200':
+          description: loginConfiguration
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  OIDC:
+                    type: boolean
+                required:
+                - OIDC
+                additionalProperties: false
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/start:
+    get:
+      operationId: startLogin
+      security:
+      - mtls: []
+      responses:
+        '302':
+          description: startLogin
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/callback:
+    get:
+      operationId: completeLogin
+      security:
+      - mtls: []
+      responses:
+        '303':
+          description: completeLogin
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: code
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: true
+        schema:
+          type: string
+  /auth/logout:
+    post:
+      operationId: logout
+      security:
+      - mtls: []
+      responses:
+        '204':
+          description: logout
+        default:
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: X-InferShift
+        in: header
+        required: true
+        schema:
+          type: string
+          enum:
+          - console
+components:
+  securitySchemes:
+    mtls:
+      type: mutualTLS
+    bearer:
+      type: http
+      scheme: bearer
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-infershift
+    consoleHeader:
+      type: apiKey
+      in: header
+      name: X-InferShift
+  schemas:
+    SigningAudit:
+      type: object
+      description: Committed audit record for current issuance or current live permit. Prior releases may omit it.
+      required: [Time, Actor, Action, Plan, State, Operation, Digest, Evidence]
+      properties:
+        Time: {type: integer}
+        Actor: {type: string}
+        Action: {enum: [authorize, activate, renew]}
+        Plan: {type: string}
+        State: {type: string}
+        Operation: {type: string}
+        Digest: {type: string}
+        Evidence: {type: string}
+    FleetPage:
+      type: object
+      properties:
+        Clusters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cluster'
+        Next:
+          type: string
+      required:
+      - Clusters
+      - Next
+      additionalProperties: false
+    Quota:
+      type: object
+      properties:
+        GPUs:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        RPS:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        InFlight:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - GPUs
+      - RPS
+      - InFlight
+      additionalProperties: false
+    Member:
+      type: object
+      properties:
+        Subject:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Role:
+          type: string
+          enum:
+          - operator
+          - sre
+          - observer
+          - approver
+          - executor
+          - automation
+          - auditor
+        External:
+          type: string
+        Disabled:
+          type: boolean
+      required:
+      - Subject
+      - Role
+      - External
+      - Disabled
+      additionalProperties: false
+    Profile:
+      type: object
+      properties:
+        Organization:
+          type: string
+        Project:
+          type: string
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Enforced:
+          type: boolean
+        Quota:
+          $ref: '#/components/schemas/Quota'
+        Members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+          maxItems: 512
+      required:
+      - Organization
+      - Project
+      - Version
+      - Enforced
+      - Quota
+      - Members
+      additionalProperties: false
+    ProjectChange:
+      type: object
+      properties:
+        RequestID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Profile:
+          $ref: '#/components/schemas/Profile'
+      required:
+      - RequestID
+      - Profile
+      additionalProperties: false
+    KeyChange:
+      oneOf:
+      - type: object
+        properties:
+          RequestID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          ID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Action:
+            type: string
+            enum:
+            - ISSUE
+          Subject:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Role:
+            type: string
+            enum:
+            - observer
+            - automation
+            - auditor
+          Certificate:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          Digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+          Expires:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        required:
+        - RequestID
+        - ID
+        - Action
+        - Subject
+        - Role
+        - Certificate
+        - Digest
+        - Expires
+        additionalProperties: false
+      - type: object
+        properties:
+          RequestID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          ID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Action:
+            type: string
+            enum:
+            - REVOKE
+        required:
+        - RequestID
+        - ID
+        - Action
+        additionalProperties: false
+    AccessView:
+      type: object
+      properties:
+        Profile:
+          $ref: '#/components/schemas/Profile'
+        Usage:
+          $ref: '#/components/schemas/Quota'
+        Credentials:
+          type: array
+          items:
+            type: object
+            properties:
+              ID:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Subject:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Role:
+                type: string
+              Certificate:
+                type: string
+                pattern: ^sha256:[0-9a-f]{64}$
+              Expires:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Revoked:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+            - ID
+            - Subject
+            - Role
+            - Certificate
+            - Expires
+            - Revoked
+            additionalProperties: false
+        Certificate:
+          type: string
+        Next:
+          type: string
+      required:
+      - Profile
+      - Usage
+      - Credentials
+      - Certificate
+      - Next
+      additionalProperties: false
+    IdResult:
+      type: object
+      properties:
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      required:
+      - ID
+      additionalProperties: false
+    VersionResult:
+      type: object
+      properties:
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - Version
+      additionalProperties: false
+    ActivityView:
+      type: object
+      properties:
+        Next:
+          type: string
+        Rows:
+          type: array
+          items:
+            type: object
+            properties:
+              Actor:
+                type: string
+              Role:
+                type: string
+              Span:
+                type: string
+              Trace:
+                type: string
+              RequestID:
+                type: string
+              Path:
+                type: string
+              Method:
+                type: string
+              At:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              DurationMS:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Status:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+            - Actor
+            - Role
+            - Span
+            - Trace
+            - RequestID
+            - Path
+            - Method
+            - At
+            - DurationMS
+            - Status
+            additionalProperties: false
+      required:
+      - Next
+      - Rows
+      additionalProperties: false
+    ChannelChange:
+      type: object
+      properties:
+        RequestID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Action:
+          type: string
+          enum:
+          - PAUSE
+          - RESUME
+          - RETRY
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+      required:
+      - RequestID
+      - Action
+      - Version
+      - ID
+      additionalProperties: false
+    ChannelsView:
+      type: object
+      properties:
+        Next: {type: string}
+        Destinations: {type: array, items: {type: string}}
+        Totals:
+          type: object
+          additionalProperties: false
+          required: [Pending, Retrying, Blocked, Behind, Oldest]
+          properties:
+            Pending: {type: integer, minimum: 0}
+            Retrying: {type: integer, minimum: 0}
+            Blocked: {type: integer, minimum: 0}
+            Behind: {type: integer, minimum: 0}
+            Oldest: {type: integer, minimum: 0}
+        Queue:
+          type: array
+          items:
+            type: object
+            required: [Event, State, At, Due, FailedAt, Attempts, Behind]
+            additionalProperties: false
+            properties:
+              Event: {$ref: '#/components/schemas/ChannelsView/properties/Failed/items/properties/Event'}
+              State: {type: string, enum: [PENDING, RETRYING, BLOCKED]}
+              At: {type: integer, minimum: 0}
+              Due: {type: integer, minimum: 0}
+              FailedAt: {type: integer, minimum: 0}
+              Attempts: {type: integer, minimum: 0}
+              Behind: {type: integer, minimum: 0}
+        Relay:
+          type: boolean
+        Channels:
+          type: array
+          items:
+            type: object
+            properties:
+              ID:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Kind:
+                type: string
+              Paused:
+                type: boolean
+              Level:
+                type: string
+              Version:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+            - ID
+            - Kind
+            - Paused
+            - Level
+            - Version
+            additionalProperties: false
+        Failed:
+          type: array
+          items:
+            type: object
+            properties:
+              Attempts:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              At:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Event:
+                type: object
+                properties:
+                  ID:
+                    type: string
+                  Domain:
+                    type: string
+                  Phase:
+                    type: string
+                  Alarm:
+                    $ref: '#/components/schemas/Alarm'
+                  Cluster:
+                    type: string
+                  Channel:
+                    type: string
+                required:
+                - ID
+                - Domain
+                - Phase
+                - Alarm
+                - Cluster
+                additionalProperties: false
+            required:
+            - Attempts
+            - At
+            - Event
+            additionalProperties: false
+      required:
+      - Relay
+      - Channels
+      - Failed
+      additionalProperties: false
+    FlowStep:
+      type: object
+      properties:
+        Kind:
+          type: string
+          enum:
+          - CHECK
+          - EVALUATE
+          - WAIT
+          - REPORT
+          - DRAIN
+          - MAINTAIN
+          - ACTIVATE
+          - HOLD
+          - REVOKE
+          - COMPENSATE
+        When:
+          type: string
+          enum:
+          - ALWAYS
+          - CRITICAL
+          - UNHEALTHY
+          - HEALTHY
+          - ''
+        DelaySec:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - Kind
+      - When
+      - DelaySec
+      additionalProperties: false
+    FlowRecipe:
+      type: object
+      properties:
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Name:
+          type: string
+        Trigger:
+          type: string
+          enum:
+          - MANUAL
+          - ALARM
+          - INTERVAL
+        Signal:
+          type: string
+        Target:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Plan:
+          type: string
+        Enabled:
+          type: boolean
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        EverySec:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/FlowStep'
+          minItems: 1
+          maxItems: 24
+      required:
+      - ID
+      - Name
+      - Trigger
+      - Signal
+      - Target
+      - Plan
+      - Enabled
+      - Version
+      - EverySec
+      - Steps
+      additionalProperties: false
+    FlowChange:
+      oneOf:
+      - type: object
+        properties:
+          RequestID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Action:
+            type: string
+            enum:
+            - SAVE
+          Recipe:
+            $ref: '#/components/schemas/FlowRecipe'
+        required:
+        - RequestID
+        - Action
+        - Recipe
+        additionalProperties: false
+      - type: object
+        properties:
+          RequestID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Action:
+            type: string
+            enum:
+            - START
+            - CANCEL
+          ID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Version:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        required:
+        - RequestID
+        - Action
+        - ID
+        - Version
+        additionalProperties: false
+      - type: object
+        properties:
+          RequestID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Action:
+            type: string
+            enum:
+            - APPROVE
+          ID:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          Version:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          Digest:
+            type: string
+            pattern: ^sha256:[0-9a-f]{64}$
+        required:
+        - RequestID
+        - Action
+        - ID
+        - Version
+        - Digest
+        additionalProperties: false
+    FlowActor:
+      type: object
+      properties:
+        Tenant:
+          type: string
+        Scope:
+          type: string
+        Role:
+          type: string
+        Subject:
+          type: string
+      required:
+      - Tenant
+      - Scope
+      - Role
+      - Subject
+      additionalProperties: false
+    StepEvidence:
+      type: object
+      additionalProperties: false
+      required: [Kind, RequestID, Target, Pool, Plan, SampleStatus, SampleDigest, Proof, Snapshot, DecisionDigest, Digest, ApprovalID, Approver, ReceiptID, ReceiptState, Readback, Result, Index, Started, Finished, TargetVersion, Generation, SampleAt, ApprovedAt, ReceiptVersion, SubmittedAt]
+      properties:
+        Kind: {type: string}
+        RequestID: {type: string}
+        Target: {type: string}
+        Pool: {type: string}
+        Plan: {type: string}
+        SampleStatus: {type: string}
+        SampleDigest: {type: string}
+        Proof: {type: string}
+        Snapshot: {type: string}
+        DecisionDigest: {type: string}
+        Digest: {type: string}
+        ApprovalID: {type: string}
+        Approver: {type: string}
+        ReceiptID: {type: string}
+        ReceiptState: {type: string}
+        Readback: {type: string}
+        Result: {type: string}
+        Index: {type: integer}
+        Started: {type: integer}
+        Finished: {type: integer}
+        TargetVersion: {type: integer}
+        Generation: {type: integer}
+        SampleAt: {type: integer}
+        ApprovedAt: {type: integer}
+        ReceiptVersion: {type: integer}
+        SubmittedAt: {type: integer}
+        ObservedAt: {type: integer}
+        ReadbackAt: {type: integer}
+    FlowExecution:
+      type: object
+      properties:
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Source:
+          type: string
+        State:
+          type: string
+          enum:
+          - RUNNING
+          - APPROVAL
+          - AUTHORIZED
+          - READBACK
+          - DONE
+          - CANCELLED
+          - FAILED
+        Digest:
+          type: string
+        Owner:
+          $ref: '#/components/schemas/FlowActor'
+        Reviewer:
+          $ref: '#/components/schemas/FlowActor'
+        Recipe:
+          $ref: '#/components/schemas/FlowRecipe'
+        Index:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Created:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Due:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Deadline:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        ApprovedUntil:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        TargetVersion:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        History:
+          type: array
+          items:
+            type: object
+            properties:
+              At:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Actor:
+                type: string
+              Action:
+                type: string
+              Result:
+                type: string
+            required:
+            - At
+            - Actor
+            - Action
+            - Result
+            additionalProperties: false
+        Evidence:
+          type: [array, 'null']
+          items: {$ref: '#/components/schemas/StepEvidence'}
+        Preview:
+          oneOf:
+          - $ref: '#/components/schemas/Decision'
+          - type: 'null'
+      required:
+      - ID
+      - Source
+      - State
+      - Digest
+      - Owner
+      - Reviewer
+      - Recipe
+      - Index
+      - Created
+      - Version
+      - Due
+      - Deadline
+      - ApprovedUntil
+      - TargetVersion
+      - History
+      - Preview
+      additionalProperties: false
+    FlowView:
+      type: object
+      properties:
+        Recipes:
+          type: array
+          items:
+            type: object
+            properties:
+              ID:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Name:
+                type: string
+              Trigger:
+                type: string
+                enum:
+                - MANUAL
+                - ALARM
+                - INTERVAL
+              Signal:
+                type: string
+              Target:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Plan:
+                type: string
+              Enabled:
+                type: boolean
+              Version:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              EverySec:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Steps:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FlowStep'
+                minItems: 1
+                maxItems: 24
+              Owner:
+                $ref: '#/components/schemas/FlowActor'
+              Active:
+                type: string
+            required:
+            - ID
+            - Name
+            - Trigger
+            - Signal
+            - Target
+            - Plan
+            - Enabled
+            - Version
+            - EverySec
+            - Steps
+            - Owner
+            - Active
+            additionalProperties: false
+        Runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/FlowExecution'
+        Next:
+          type: string
+      required:
+      - Recipes
+      - Runs
+      - Next
+      additionalProperties: false
+    ReviewChange:
+      type: object
+      properties:
+        RequestID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Cluster:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Alarm:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Review:
+          type: object
+          properties:
+            Assignee:
+              type: string
+            Version:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            Cause:
+              type: string
+            FollowUp:
+              type: string
+          required:
+          - Assignee
+          - Version
+          - Cause
+          - FollowUp
+          additionalProperties: false
+      required:
+      - RequestID
+      - Cluster
+      - Alarm
+      - Review
+      additionalProperties: false
+    IncidentReview:
+      type: object
+      properties:
+        Assignee:
+          type: string
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Cause:
+          type: string
+        FollowUp:
+          type: string
+        At:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Author:
+          type: string
+      required:
+      - Assignee
+      - Version
+      - Cause
+      - FollowUp
+      - At
+      - Author
+      additionalProperties: false
+    IncidentPage:
+      type: object
+      required: [Incidents, Next]
+      additionalProperties: false
+      properties:
+        Next: {type: string}
+        Incidents:
+          type: array
+          items:
+            type: object
+            required: [Cluster, Alarm, Kind, Assignee, Opened, Resolved, Version, Legacy]
+            additionalProperties: false
+            properties:
+              Cluster: {type: string}
+              Alarm: {type: string}
+              Kind: {type: string}
+              Assignee: {type: string}
+              Opened: {type: integer, minimum: 0}
+              Resolved: {type: integer, minimum: 0}
+              Version: {type: integer, minimum: 0}
+              Legacy: {type: boolean}
+    IncidentView:
+      type: object
+      properties:
+        Cluster:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Alarm:
+          oneOf:
+          - $ref: '#/components/schemas/Alarm'
+          - type: object
+            description: A legacy review may only retain the original alarm ID.
+            required: [ID, Kind, Opened]
+            properties:
+              ID: {type: string}
+              Kind: {const: ''}
+              Opened: {const: 0}
+        DurationSec:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Samples:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Peak:
+          type: object
+          properties:
+            Util:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            KV:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            TTFT:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            TPOT:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            Active:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+          - Util
+          - KV
+          - TTFT
+          - TPOT
+          - Active
+          additionalProperties: false
+        Affected:
+          type: array
+          items:
+            type: string
+        Timeline:
+          type: array
+          items:
+            type: object
+            properties:
+              At:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Actor:
+                type: string
+              Action:
+                type: string
+              State:
+                type: string
+            required:
+            - At
+            - Actor
+            - Action
+            - State
+            additionalProperties: false
+        Advice:
+          type: string
+        Review:
+          $ref: '#/components/schemas/IncidentReview'
+        Snapshot: {type: string}
+        Revision: {type: integer, minimum: 0}
+        Legacy: {type: boolean}
+        GraphStatus: {type: string, enum: [MISSING, CAPTURED]}
+        History:
+          type: array
+          items: {$ref: '#/components/schemas/IncidentReview'}
+        NextHistory: {type: string}
+      required:
+      - Cluster
+      - Alarm
+      - DurationSec
+      - Samples
+      - Peak
+      - Affected
+      - Timeline
+      - Advice
+      - Review
+      additionalProperties: false
+    SurveyPreview:
+      type: object
+      additionalProperties: false
+      required: [Digest, Snapshot, Requester, Revision, AsOf, Deltas, Excluded, Added, Removed, Sources]
+      properties:
+        Digest: {type: string}
+        Snapshot: {type: string}
+        Requester: {type: string}
+        Revision: {type: integer}
+        AsOf: {type: integer}
+        Deltas:
+          type: array
+          items:
+            type: object
+            required: [Key, Before, After]
+            properties:
+              Key: {type: string}
+              Before: {type: object}
+              After: {type: object}
+        Excluded: {type: array, items: {type: string}}
+        Added: {type: array, items: {type: string}}
+        Removed: {type: array, items: {type: string}}
+        Sources:
+          type: object
+          maxProperties: 2000
+          additionalProperties:
+            type: object
+            required: [Cluster, Binding, Digest, Generation, Sequence, Watermark]
+    Evaluation:
+      type: object
+      required:
+      - requestId
+      - scope
+      - snapshot
+      - policy
+      - calibration
+      - failedDomains
+      - demandRps
+      - horizonSec
+      - mode
+      - seed
+      properties:
+        atomicShards: {const: true}
+        replaces: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$'}
+        shadowSource: {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}
+        requestId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        scope:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        snapshot:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        policy:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        calibration:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        failedDomains:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          minItems: 1
+          maxItems: 64
+        demandRps:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        horizonSec:
+          type: integer
+          minimum: 1
+          maximum: 3600
+        mode:
+          type: string
+          enum:
+          - Replay
+          - Shadow
+          - Advisory
+          - Guarded
+        seed:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+      additionalProperties: false
+      if: {required: [atomicShards]}
+      then:
+        properties:
+          mode: {const: Guarded}
+          replaces: false
+          shadowSource: false
+    Decision:
+      type: object
+      required:
+      - planId
+      - requestId
+      - scope
+      - mode
+      - verdict
+      - snapshot
+      - policy
+      - calibration
+      - proof
+      - validUntil
+      - reasons
+      - steps
+      properties:
+        atomicDigest: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        planId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        requestId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        scope:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        mode:
+          type: string
+          enum:
+          - Replay
+          - Shadow
+          - Advisory
+          - Guarded
+        verdict:
+          type: string
+          enum:
+          - CANDIDATE
+          - BLOCKED
+          - UNKNOWN
+        snapshot:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        policy:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        calibration:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        proof:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        validUntil:
+          type: string
+          format: date-time
+        reasons:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          minItems: 0
+          maxItems: 64
+        steps:
+          type: array
+          items:
+            type: object
+            required:
+            - offsetSec
+            - holdSec
+            - limits
+            - unassignedRps
+            - advanceWhen
+            - stopWhen
+            properties:
+              offsetSec:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              holdSec:
+                type: integer
+                minimum: 1
+                maximum: 3600
+              limits:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - pool
+                  - trafficClass
+                  - ingress
+                  - incrementRps
+                  - burstRequests
+                  - maxInFlight
+                  - retryRps
+                  - bottleneck
+                  properties:
+                    pool:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+                    trafficClass:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+                    ingress:
+                      type: string
+                      pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+                    incrementRps:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    burstRequests:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    maxInFlight:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    retryRps:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    bottleneck:
+                      type: string
+                      enum:
+                      - PREFILL
+                      - DECODE
+                      - KV
+                      - LINK
+                      - POLICY
+                      - JOINT
+                  additionalProperties: false
+                minItems: 1
+                maxItems: 4096
+              unassignedRps:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              advanceWhen:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              stopWhen:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+            additionalProperties: false
+          minItems: 0
+          maxItems: 32
+      additionalProperties: false
+      allOf:
+      - if: {required: [atomicDigest]}
+        then:
+          properties:
+            mode: {const: Guarded}
+            verdict: {const: CANDIDATE}
+        else:
+          properties:
+            steps:
+              items:
+                properties:
+                  limits: {maxItems: 256}
+      - if:
+          properties:
+            verdict:
+              type: string
+              enum:
+              - CANDIDATE
+        then:
+          properties:
+            steps:
+              minItems: 1
+        else:
+          properties:
+            steps:
+              maxItems: 0
+            reasons:
+              minItems: 1
+    Transition:
+      type: object
+      required:
+      - requestId
+      - planDigest
+      - action
+      - step
+      - evidence
+      properties:
+        requestId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        planDigest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        action:
+          type: string
+          enum:
+          - APPROVE
+          - RESERVE
+          - APPLY
+          - HOLD
+          - COMPENSATE
+          - REVOKE
+        step:
+          type: integer
+          minimum: 0
+          maximum: 31
+        evidence:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+      additionalProperties: false
+    Operation:
+      type: object
+      required:
+      - operationId
+      - resourceVersion
+      - state
+      - evidence
+      properties:
+        operationId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        resourceVersion:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        state:
+          type: string
+          enum:
+          - PENDING
+          - PROPOSED
+          - APPROVED
+          - RESERVED
+          - APPLYING
+          - VERIFYING
+          - COMMITTED
+          - HOLD
+          - COMPENSATING
+          - REVOKED
+          - EXPIRED
+          - FAILED
+          - UNKNOWN
+          - BLOCKED
+        evidence:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+      additionalProperties: false
+    Grant:
+      type: object
+      required:
+      - grantId
+      - scope
+      - issuer
+      - audience
+      - trustGeneration
+      - ownerEpoch
+      - grantSeq
+      - planDigest
+      - resourceSetDigest
+      - commitProof
+      - configVersion
+      - notBefore
+      - expiresAt
+      - limits
+      - keyId
+      - signature
+      properties:
+        atomic: {type: string, pattern: '^sha256:[0-9a-f]{64}$'}
+        leaseUntil: {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+        requireProof: {"const": true}
+        grantId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        scope:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        issuer:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        audience:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        trustGeneration:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        ownerEpoch:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        grantSeq:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        planDigest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        resourceSetDigest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        commitProof:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        configVersion:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        notBefore:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        limits:
+          type: array
+          items:
+            type: object
+            required:
+            - pool
+            - trafficClass
+            - ingress
+            - incrementRps
+            - burstRequests
+            - maxInFlight
+            - retryRps
+            - bottleneck
+            properties:
+              pool:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              trafficClass:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              ingress:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              incrementRps:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              burstRequests:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              maxInFlight:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              retryRps:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              bottleneck:
+                type: string
+                enum:
+                - PREFILL
+                - DECODE
+                - KV
+                - LINK
+                - POLICY
+                - JOINT
+            additionalProperties: false
+          minItems: 1
+          maxItems: 256
+        keyId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        signature:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{86}$
+      if: {required: [atomic]}
+      then:
+        required: [leaseUntil, requireProof]
+        properties:
+          limits:
+            maxItems: 1
+            items:
+              properties:
+                incrementRps: {minimum: 1}
+                maxInFlight: {minimum: 1}
+      additionalProperties: false
+    Error:
+      type: object
+      required:
+      - code
+      - requestId
+      - retryable
+      properties:
+        code:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        requestId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        retryable:
+          type: boolean
+      additionalProperties: false
+    Window:
+      type: object
+      required:
+      - requestId
+      - planDigest
+      - endUnix
+      - samples
+      - delivered
+      - ttftP99ms
+      - tpotP99ms
+      - mature
+      - resourcesHealthy
+      properties:
+        watermark: {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+        streams: {"type": "array", "minItems": 1, "maxItems": 16384, "items": {"type": "object", "additionalProperties": false, "required": ["source", "boot", "first", "last"], "properties": {"source": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, "boot": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, "first": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}, "last": {"type": "integer", "minimum": 1, "maximum": 9007199254740991}}}}
+        sourceDigest: {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        groups: {"type": "array", "maxItems": 4160, "items": {"type": "object", "required": ["Route", "Samples", "Delivered", "Joint", "TTFT", "TPOT"], "properties": {"Route": {"type": "string"}, "Samples": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "Delivered": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "Joint": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "TTFT": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}, "TPOT": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}}, "additionalProperties": false}}
+        requestId:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        planDigest:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        endUnix:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        samples:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        delivered:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        ttftP99ms:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        tpotP99ms:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        mature:
+          type: boolean
+        resourcesHealthy:
+          type: boolean
+      additionalProperties: false
+    ClusterConfig:
+      type: object
+      properties:
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Region:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Pool:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Source:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Engine:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Name:
+          type: string
+          minLength: 1
+          maxLength: 48
+        LatE3:
+          type: integer
+          minimum: 0
+          maximum: 180000
+        LonE3:
+          type: integer
+          minimum: 0
+          maximum: 360000
+      required:
+      - ID
+      - Region
+      - Pool
+      - Source
+      - Engine
+      - Name
+      - LatE3
+      - LonE3
+      additionalProperties: false
+    Thresholds:
+      type: object
+      properties:
+        Util:
+          type: integer
+          minimum: 1
+          maximum: 100
+        KV:
+          type: integer
+          minimum: 1
+          maximum: 100
+        TTFT:
+          type: integer
+          minimum: 1
+          maximum: 60000
+        TPOT:
+          type: integer
+          minimum: 1
+          maximum: 60000
+      required:
+      - Util
+      - KV
+      - TTFT
+      - TPOT
+      additionalProperties: false
+    Sample:
+      type: object
+      properties:
+        Latency:
+          type: string
+          enum: [MEASURED, SINGLE_TOKEN, MISSING]
+          description: MEASURED requires positive TTFT and TPOT. SINGLE_TOKEN requires positive TTFT and zero TPOT. MISSING requires both zero. Omitted legacy status requires positive values for both metrics to qualify.
+        At:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        GPUs:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        Util:
+          type: integer
+          minimum: 0
+          maximum: 100
+        KV:
+          type: integer
+          minimum: 0
+          maximum: 100
+        RPS:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+        TTFT:
+          type: integer
+          minimum: 0
+          maximum: 3600000
+        TPOT:
+          type: integer
+          minimum: 0
+          maximum: 3600000
+        Active:
+          type: integer
+          minimum: 0
+          maximum: 1000000000
+        Healthy:
+          type: boolean
+        Drained:
+          type: boolean
+        Peers:
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          maxItems: 64
+          uniqueItems: true
+      required:
+      - At
+      - GPUs
+      - Util
+      - KV
+      - RPS
+      - TTFT
+      - TPOT
+      - Active
+      - Healthy
+      - Drained
+      - Peers
+      additionalProperties: false
+    Alarm:
+      type: object
+      properties:
+        SampleAt: {type: integer, minimum: 0}
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Kind:
+          type: string
+          enum:
+          - OFFLINE
+          - UNHEALTHY
+          - LATENCY_MISSING
+          - TTFT
+          - TPOT
+          - GPU
+          - KV
+        Level:
+          type: string
+          enum:
+          - critical
+          - warning
+        AckBy:
+          type: string
+        Opened:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        AckAt:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Resolved:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Value:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Limit:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - ID
+      - Kind
+      - Level
+      - AckBy
+      - Opened
+      - AckAt
+      - Resolved
+      - Value
+      - Limit
+      additionalProperties: false
+    Cluster:
+      type: object
+      properties:
+        DrainPending: {type: boolean}
+        Generation: {type: integer, minimum: 0}
+        RuleVersion: {type: integer, minimum: 0}
+        AlarmVersion: {type: integer, minimum: 0}
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Region:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Pool:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Source:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Engine:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Name:
+          type: string
+          minLength: 1
+          maxLength: 48
+        LatE3:
+          type: integer
+          minimum: 0
+          maximum: 180000
+        LonE3:
+          type: integer
+          minimum: 0
+          maximum: 360000
+        CanActivate:
+          type: boolean
+        DrainConfirmed:
+          type: boolean
+        State:
+          type: string
+          enum:
+          - REGISTERED
+          - ACTIVE
+          - DRAINING
+          - MAINTENANCE
+          - RETIRED
+        Version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        Changed:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Rules:
+          $ref: '#/components/schemas/Thresholds'
+        History:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sample'
+          maxItems: 60
+        Alarms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Alarm'
+          maxItems: 80
+        Events:
+          type: array
+          items:
+            type: object
+            properties:
+              At:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Actor:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Action:
+                type: string
+              State:
+                type: string
+                enum:
+                - REGISTERED
+                - ACTIVE
+                - DRAINING
+                - MAINTENANCE
+                - RETIRED
+            required:
+            - At
+            - Actor
+            - Action
+            - State
+            additionalProperties: false
+          maxItems: 30
+      required:
+      - Generation
+      - RuleVersion
+      - AlarmVersion
+      - ID
+      - Region
+      - Pool
+      - Source
+      - Engine
+      - Name
+      - LatE3
+      - LonE3
+      - CanActivate
+      - DrainConfirmed
+      - State
+      - Version
+      - Changed
+      - Rules
+      - History
+      - Alarms
+      - Events
+      additionalProperties: false
+    Command:
+      type: object
+      properties:
+        RequestID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Action:
+          type: string
+          enum:
+          - REGISTER
+          - EDIT
+          - ACTIVATE
+          - DRAIN
+          - MAINTAIN
+          - RETIRE
+          - RULES
+          - ACK
+        AlarmID:
+          type: string
+        Config:
+          $ref: '#/components/schemas/ClusterConfig'
+        Rules:
+          $ref: '#/components/schemas/Thresholds'
+        Version:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - RequestID
+      - Action
+      - AlarmID
+      - Config
+      - Rules
+      - Version
+      additionalProperties: false
+    Report:
+      type: object
+      properties:
+        RequestID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        Sample:
+          $ref: '#/components/schemas/Sample'
+      required:
+      - RequestID
+      - ID
+      - Version
+      - Sample
+      additionalProperties: false
+    ClusterResult:
+      type: object
+      properties:
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        State:
+          type: string
+          enum:
+          - REGISTERED
+          - ACTIVE
+          - DRAINING
+          - MAINTENANCE
+          - RETIRED
+        Version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      required:
+      - ID
+      - State
+      - Version
+      additionalProperties: false
+    Arrival:
+      type: object
+      properties:
+        AtMS:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Input:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        Output:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        CancelMS:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - AtMS
+      - Input
+      - Output
+      - CancelMS
+      additionalProperties: false
+    Scenario:
+      type: object
+      properties:
+        RequestID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Snapshot:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        Class:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Failure:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        RPS:
+          type: integer
+          minimum: 1
+          maximum: 4000
+        Seconds:
+          type: integer
+          minimum: 5
+          maximum: 180
+        FailureSec:
+          type: integer
+          minimum: 0
+          maximum: 179
+        DownSec:
+          type: integer
+          minimum: 1
+          maximum: 180
+        DeadlineMS:
+          type: integer
+          minimum: 100
+          maximum: 60000
+        Retries:
+          type: integer
+          minimum: 0
+          maximum: 3
+        Seed:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Trace:
+          type: array
+          items:
+            $ref: '#/components/schemas/Arrival'
+          maxItems: 20000
+      required:
+      - RequestID
+      - Snapshot
+      - Class
+      - Failure
+      - RPS
+      - Seconds
+      - FailureSec
+      - DownSec
+      - DeadlineMS
+      - Retries
+      - Seed
+      - Trace
+      additionalProperties: false
+    SimulationMetrics:
+      type: object
+      properties:
+        Logical:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Attempts:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Retries:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Delivered:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Good:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Rejected:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Timeout:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Interrupted:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Cancelled:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        TTFT99:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        TPOT99:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        PeakKV:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        PeakQueue:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        PrefillTokens:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        ReusedTokens:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        GeneratedTokens:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Series:
+          type: array
+          items:
+            type: object
+            properties:
+              Second:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Completed:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Queue:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Running:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              KVBytes:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+            - Second
+            - Completed
+            - Queue
+            - Running
+            - KVBytes
+            additionalProperties: false
+        ByPool:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+      required:
+      - Logical
+      - Attempts
+      - Retries
+      - Delivered
+      - Good
+      - Rejected
+      - Timeout
+      - Interrupted
+      - Cancelled
+      - TTFT99
+      - TPOT99
+      - PeakKV
+      - PeakQueue
+      - PrefillTokens
+      - ReusedTokens
+      - GeneratedTokens
+      - Series
+      - ByPool
+      additionalProperties: false
+    SimulationResult:
+      type: object
+      properties:
+        State: {enum: [UNKNOWN]}
+        Reason: {type: string}
+        Scenario:
+          $ref: '#/components/schemas/Scenario'
+        Policy:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        Calibration:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        TraceHash:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+        Version:
+          type: string
+        Predicted:
+          $ref: '#/components/schemas/SimulationMetrics'
+        Cold:
+          $ref: '#/components/schemas/SimulationMetrics'
+      required:
+      - Scenario
+      - Policy
+      - Calibration
+      - TraceHash
+      - Version
+      - Predicted
+      - Cold
+      additionalProperties: false
+    AlertEvent:
+      type: object
+      properties:
+        ID:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Domain:
+          type: string
+        Cluster:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Phase:
+          type: string
+          enum:
+          - opened
+          - resolved
+        Alarm:
+          $ref: '#/components/schemas/Alarm'
+      required:
+      - ID
+      - Domain
+      - Cluster
+      - Phase
+      - Alarm
+      additionalProperties: false
+    Catalog:
+      type: object
+      properties:
+        Manifest:
+          type: object
+          properties:
+            Snapshot:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            Policy:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            Calibration:
+              type: string
+              pattern: ^sha256:[0-9a-f]{64}$
+            Revision:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            PolicyVersion:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            CalibrationVersion:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+          - Snapshot
+          - Policy
+          - Calibration
+          - Revision
+          - PolicyVersion
+          - CalibrationVersion
+          additionalProperties: false
+        Graph:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+              pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+        Pools:
+          type: array
+          maxItems: 2000
+          items:
+            type: object
+            properties:
+              ID:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Ingress:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Zone:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Model:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Adapter:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Key:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Config:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Healthy:
+                type: boolean
+              Warm:
+                type: boolean
+              Canary:
+                type: boolean
+              Resources:
+                type: array
+                items:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Prefix:
+                type:
+                - object
+                - 'null'
+            required:
+            - ID
+            - Ingress
+            - Zone
+            - Model
+            - Adapter
+            - Key
+            - Config
+            - Healthy
+            - Warm
+            - Canary
+            - Resources
+            - Prefix
+            additionalProperties: false
+        Classes:
+          type: array
+          items:
+            type: object
+            properties:
+              Name:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Adapter:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Session:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Models:
+                type: array
+                items:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Zones:
+                type: array
+                items:
+                  type: string
+                  pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+              Priority:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Demand:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Input:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Output:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              RetryPermille:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+            - Name
+            - Adapter
+            - Session
+            - Models
+            - Zones
+            - Priority
+            - Demand
+            - Input
+            - Output
+            - RetryPermille
+            additionalProperties: false
+        Guarded:
+          type: boolean
+        AtomicShards:
+          type: boolean
+          description: This control plane supports requesting atomic ingress shards. Final eligibility is evaluated against current inputs.
+        AsOf:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Until:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Demand:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - Manifest
+      - Graph
+      - Pools
+      - Classes
+      - Guarded
+      - AsOf
+      - Until
+      - Demand
+      additionalProperties: false
+    Console:
+      type: object
+      properties:
+        Next: {type: string}
+        User:
+          type: object
+          properties:
+            Tenant:
+              type: string
+              pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+            Scope:
+              type: string
+              pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+            Subject:
+              type: string
+              pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+            Role:
+              type: string
+              pattern: ^[a-z0-9][a-z0-9-]{0,62}$
+          required:
+          - Tenant
+          - Scope
+          - Subject
+          - Role
+          additionalProperties: false
+        Now:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        Freshness:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        Environment:
+          type: string
+          enum:
+          - lab
+          - control
+        Clusters:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cluster'
+          maxItems: 256
+        Plans:
+          type: array
+          items:
+            type: object
+            properties:
+              TelemetryUntil: {type: integer, minimum: 1}
+              ID:
+                type: string
+              RequestID:
+                type: string
+              Mode:
+                type: string
+              State:
+                type: string
+              Requester:
+                type: string
+              Created:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Demand:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              Version:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+            required:
+            - ID
+            - RequestID
+            - Mode
+            - State
+            - Requester
+            - Created
+            - Demand
+            - Version
+            additionalProperties: false
+        Catalog:
+          anyOf:
+          - $ref: '#/components/schemas/Catalog'
+          - type: 'null'
+      required:
+      - Next
+      - User
+      - Now
+      - Freshness
+      - Environment
+      - Clusters
+      - Plans
+      - Catalog
+      additionalProperties: false

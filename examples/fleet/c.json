@@ -1,0 +1,5 @@
+{
+  "cluster": "idc-c", "pool": "chat-c", "engine": "sglang",
+  "job": "sglang", "expected": 8, "prometheus": "https://prom-c.example.invalid:9090",
+  "prometheus_cidr": "192.0.2.22/32", "dns_cidr": "192.0.2.53/32"
+}

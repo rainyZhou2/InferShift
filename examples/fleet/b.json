@@ -1,0 +1,5 @@
+{
+  "cluster": "idc-b", "pool": "chat-b", "engine": "vllm",
+  "job": "vllm", "expected": 8, "prometheus": "https://prom-b.example.invalid:9090",
+  "prometheus_cidr": "192.0.2.21/32", "dns_cidr": "192.0.2.53/32"
+}

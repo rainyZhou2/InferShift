@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "observation",
+  "type": "object",
+  "required": [
+    "kind",
+    "mode",
+    "cluster",
+    "pool",
+    "engine",
+    "evaluated_at",
+    "status"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "Observation/v1"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "ObserveOnly"
+      ]
+    },
+    "cluster": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+    },
+    "pool": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+    },
+    "engine": {
+      "type": "string",
+      "enum": [
+        "vllm",
+        "sglang"
+      ]
+    },
+    "evaluated_at": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000000000000
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "OBSERVED",
+        "UNKNOWN"
+      ]
+    },
+    "targets": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "oldest": {
+      "type": "number"
+    },
+    "max_cache_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "prompt_reported_tps": {
+      "type": "number",
+      "minimum": 0
+    },
+    "generation_reported_tps": {
+      "type": "number",
+      "minimum": 0
+    },
+    "error": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_]{1,80}$"
+    }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "OBSERVED"
+          ]
+        }
+      },
+      "required": [
+        "targets",
+        "oldest",
+        "max_cache_ratio",
+        "prompt_reported_tps",
+        "generation_reported_tps"
+      ],
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "UNKNOWN"
+          ]
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "targets"
+            ]
+          },
+          {
+            "required": [
+              "oldest"
+            ]
+          },
+          {
+            "required": [
+              "max_cache_ratio"
+            ]
+          },
+          {
+            "required": [
+              "prompt_reported_tps"
+            ]
+          },
+          {
+            "required": [
+              "generation_reported_tps"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
