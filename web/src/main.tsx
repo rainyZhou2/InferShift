@@ -64,12 +64,17 @@ import {
 import { Clusters, ClusterDetail, Topology } from "./Clusters";
 import { Alerts, OverviewPage } from "./Overview";
 import { World } from "./Map";
-import { Plans, Simulator } from "./Planning";
 import { Sheet } from "./ui";
-import { Checks } from "./operations/checks";
 import "./style.css";
 import { merge, snapshot, subscribe } from "./live";
 const pages: Record<string, React.ComponentType<Context>> = {
+  plans: lazy(() => import("./Planning").then((m) => ({ default: m.Plans }))),
+  simulation: lazy(() =>
+    import("./Planning").then((m) => ({ default: m.Simulator })),
+  ),
+  checks: lazy(() =>
+    import("./operations/checks").then((m) => ({ default: m.Checks })),
+  ),
   market: lazy(() =>
     import("./compute").then((m) => ({ default: m.Marketplace })),
   ),
@@ -524,15 +529,12 @@ function App() {
               <Topology {...ctx} />
             </>
           )}
-          {page === "simulation" && <Simulator {...ctx} />}
-          {page === "plans" && <Plans {...ctx} />}
           {page === "alerts" && <Alerts {...ctx} />}
           {Extra && (
             <Suspense fallback={<p>{tr("正在加载…")}</p>}>
               <Extra key={manualRefresh} {...ctx} />
             </Suspense>
           )}
-          {page === "checks" && <Checks {...ctx} />}
         </div>
       </main>
       {active && (
