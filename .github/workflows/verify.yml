@@ -1,0 +1,53 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install -r requirements-test.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make build-web
+      - run: cd web && npx playwright install --with-deps chromium
+      - run: make ui-test
+      - run: node --test web/src/routing/preview.test.mjs
+      - uses: azure/setup-helm@v4
+      - run: make check replay
+      - run: |
+          cd "$RUNNER_TEMP"
+          mkdir quorum && cd quorum
+          go mod init cluster-tests
+          go get go.etcd.io/etcd/server/v3@v3.6.5
+          go build -o "$RUNNER_TEMP/etcd" go.etcd.io/etcd/server/v3
+          go get go.etcd.io/etcd/etcdutl/v3@v3.6.5
+          go build -o "$RUNNER_TEMP/etcdutl" go.etcd.io/etcd/etcdutl/v3
+      - run: PATH="$RUNNER_TEMP:$PATH" make integration live-console load-local ETCD_BIN="$RUNNER_TEMP/etcd"
+      - run: ETCD_BIN="$RUNNER_TEMP/etcd" go test -race -count=1 -run Atomic ./internal/control ./internal/edge ./internal/planner
+      - run: INFERSHIFT_SCALE_BROWSER=1 make atomic-scale ETCD_BIN="$RUNNER_TEMP/etcd"
+      - run: make soak-local ETCD_BIN="$RUNNER_TEMP/etcd" STATUS="$RUNNER_TEMP/soak.json" SOAK_ARGS="--duration 30 --interval 10"
+      - run: |
+          helm lint deploy/control deploy/agent deploy/router deploy/bridge deploy/site
+          helm template signing deploy/control -f deploy/control/issuer.yaml > /dev/null
+          helm template upstream deploy/control -f deploy/control/edge.yaml --set config.Guarded=true > /dev/null
+          helm template regional deploy/router -f deploy/router/chat-values.yaml --set config.Guarded=true --set config.Regional.PlanID=ci > /dev/null
+          helm template file-agent deploy/agent --set siteOutputClaim=site-output > /dev/null
+          helm template reconcile deploy/bridge --set gateway=true >/dev/null
+          helm template regional deploy/control -f deploy/control/region.yaml > /dev/null
+          helm template management deploy/control --set oidc.enabled=true --set 'oidc.allowedCIDRs[0]=192.0.2.0/24' --set channels.enabled=true --set 'channels.allowedCIDRs[0]=192.0.2.0/24' > /dev/null
+      - run: bin/scale -simulate-day -workers 4
+      - run: docker build -t infershift:ci .
+      - run: docker build -f deploy/site/Dockerfile -t infershift-site:ci .
+      - run: docker build -f deploy/bridge/Dockerfile -t infershift-bridge:ci .
