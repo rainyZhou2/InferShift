@@ -114,6 +114,17 @@ A `CANDIDATE` is a proposal. `UNKNOWN` means the evidence is insufficient. `BLOC
 
 For a small example of why timeouts matter, run `python3 tools/check_transfer.py`. The [counterexample](examples/transfer-result.json) shows how releasing a reservation after a lost acknowledgement can expose 140 units against a budget of 100.
 
+### Planning and site integrations
+
+The [recovery replay](examples/control/planning.md) starts at 20 RPS and forecasts 41 and 69 RPS at 90 and 180 seconds. It explains how to select capacity, cost or first-token latency, review deferred traffic, and request a one-time hold on a critical alarm. Every traffic increase needs a new approval.
+
+| Task | Local guide |
+|---|---|
+| Check runtime and model files before registration | [OCI and model digests](examples/site/artifact.md) |
+| Validate device telemetry and measured capacity | [DCGM and MIG](examples/site/dcgm.md) · [Calibration and holdout checks](examples/site/profiles.md) |
+| Compare prefix reuse, transfer and recomputation | [Offline KV replay](examples/site/cache.md) |
+| Configure login and alerts, preview signed invoices or review an upgrade | [Operations guide](examples/platform/operations.md) |
+
 ## Verification
 
 For the local suite, use Go with race detection support, Python 3.11+ and OpenSSL 3. Install Helm for chart checks. The [CI workflow](.github/workflows/verify.yml) also runs Chromium, etcd and container builds.
@@ -129,9 +140,12 @@ For integration tests, put etcd 3.6 and the matching `etcdutl` on your PATH. Run
 ```sh
 export ETCD_BIN="$(command -v etcd)"
 make integration PYTHON=.venv/bin/python
+make fault-matrix PYTHON=.venv/bin/python
 make atomic-scale
 INFERSHIFT_ROLL_RENEWAL=1 make renewal-stress
 ```
+
+The [local fault matrix](tools/fault_matrix.py) reports F01–F18 individually and fails on missing, skipped or failed cases. It uses CPU fixtures and loopback services. Field acceptance is separate.
 
 The [scale test](internal/compute/atomic_scale_test.go) uses two local etcd instances, mTLS and synthetic capacity for 2,000 pools. Its largest group has 4,096 routes across 16 ingress points. With the flag above, the stress test rotates four gateways at a time and checks that renewals finish within 3.5 seconds, before the previous permit expires. The lease lasts 8 seconds.
 

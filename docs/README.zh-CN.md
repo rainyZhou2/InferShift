@@ -114,6 +114,17 @@ make lab
 
 执行 `python3 tools/check_transfer.py` 可以复现一个[预算超发反例](../examples/transfer-result.json)。如果旧入口的回执丢失后立即释放预留，新旧入口可能同时使用额度，让 100 单位预算承担 140 单位的负载。
 
+### 调度与站点接入
+
+[分阶段恢复示例](../examples/control/planning.md)演示当前承接 20 RPS，90 秒和 180 秒后分别预测可承接 41 和 69 RPS。指南说明如何选择容量、成本或首 Token 时延目标，核对剩余流量去向，以及申请严重告警触发的一次性冻结。扩流仍需重新审批。
+
+| 任务 | 使用指南 |
+|---|---|
+| 登记前检查运行时、模型与分词器 | [OCI 与模型摘要核验](../examples/site/artifact.md) |
+| 核对设备指标和容量测量 | [DCGM 与 MIG](../examples/site/dcgm.md) · [多画像校准与留出检查](../examples/site/profiles.md) |
+| 比较前缀复用、传输和重算的成本 | [KV 离线回放](../examples/site/cache.md) |
+| 配置组织登录和通知、预览签名账单、复核多集群升级 | [企业接入指南](../examples/platform/operations.md) |
+
 ## 本地验证
 
 基础测试需要支持竞态检测的 Go 环境、Python 3.11+ 和 OpenSSL 3。安装 Helm 可运行 Chart 检查。[持续集成流程](../.github/workflows/verify.yml)还会运行 Chromium、etcd 测试并构建容器镜像。
@@ -129,9 +140,12 @@ make check PYTHON=.venv/bin/python
 ```sh
 export ETCD_BIN="$(command -v etcd)"
 make integration PYTHON=.venv/bin/python
+make fault-matrix PYTHON=.venv/bin/python
 make atomic-scale
 INFERSHIFT_ROLL_RENEWAL=1 make renewal-stress
 ```
+
+[本机故障矩阵](../tools/fault_matrix.py)按 F01 到 F18 分组报告，缺失、跳过或失败均不会判为通过。测试使用 CPU 夹具和回环服务，现场验收单独进行。
 
 [规模测试](../internal/compute/atomic_scale_test.go)使用两个本地 etcd 实例、mTLS 和 2,000 个资源池的合成容量数据。最大授权组包含 16 个入口、4,096 条路由。启用上面的切换选项后，压测每批替换 4 个网关，逐次检查续租是否在 3.5 秒内完成、旧许可到期前能否读回新许可。租约为 8 秒。
 
