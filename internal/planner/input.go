@@ -61,6 +61,7 @@ type Scenario struct {
 }
 
 type Policy struct {
+	Objective                                                                string            `json:",omitempty"`
 	Upstream                                                                 string            `json:",omitempty"`
 	AllowStatic                                                              bool              `json:",omitempty"`
 	Regional                                                                 map[string]string `json:",omitempty"`
@@ -71,6 +72,8 @@ type Policy struct {
 }
 
 type Class struct {
+	PreferredModel                                 string `json:",omitempty"`
+	MaxWaitSec                                     int64  `json:",omitempty"`
 	Name, Adapter, Session                         string
 	Models, Zones                                  []string
 	Priority, Demand, Input, Output, RetryPermille int64
@@ -83,6 +86,7 @@ type Calibration struct {
 }
 
 type Profile struct {
+	MicrosPerAttempt                                                                     int64 `json:",omitempty"`
 	MaxInput, MaxOutput, MaxRPS, ErrorRPS, TTFTms, TPOTms, KVBytes, WireBytes, JointCost int64
 }
 
@@ -124,6 +128,7 @@ func (b Bundle) Validate() string {
 	s, p, c := b.Snapshot, b.Policy, b.Calibration
 	if !ids(b.Tenant, b.Scope) ||
 		!positive(model.MaxInt, s.Revision, s.AsOf, p.Revision, c.Revision, c.Until) ||
+		s.SkewMS < 0 || p.MaxSkewMS < 0 || s.UpstreamRPS < 0 || s.UpstreamRPS > model.MaxInt ||
 		len(s.Graph) == 0 ||
 		len(s.Pools) == 0 ||
 		len(s.Pools) > MaxPools ||
@@ -147,7 +152,7 @@ func (b Bundle) Validate() string {
 			}
 		}
 	}
-	if !positive(3600, p.AgeSec, p.HoldSec) || !positive(60000, p.TTFTms, p.TPOTms) || !positive(1e8, p.MaxRPS, p.MinSamples) || p.MaxSkewMS > 1000 {
+	if !slices.Contains([]string{"", "capacity", "cost", "latency"}, p.Objective) || !positive(3600, p.AgeSec, p.HoldSec) || !positive(60000, p.TTFTms, p.TPOTms) || !positive(1e8, p.MaxRPS, p.MinSamples) || p.MaxSkewMS > 1000 {
 		return "invalid-policy"
 	}
 	if p.Upstream != "" && (!ids(p.Upstream) || p.Upstream == p.Observer || len(p.Regional) == 0) {
@@ -184,7 +189,8 @@ func (b Bundle) Validate() string {
 	for k, r := range s.Resources {
 		if _, ok := s.Graph[k]; !ok || r.Partition != "" && !model.Digest.MatchString(r.Partition) ||
 			!slices.Contains([]string{"PREFILL", "DECODE", "LINK", "KV", "JOINT"}, r.Kind) ||
-			r.Capacity > model.MaxInt ||
+			min(r.Capacity, r.Pending, r.Protected, r.Backlog) < 0 ||
+			max(r.Capacity, r.Pending, r.Protected, r.Backlog) > model.MaxInt ||
 			r.Protected+r.Pending > model.MaxInt {
 			return "invalid-resource"
 		}
@@ -224,7 +230,7 @@ func (b Bundle) Validate() string {
 	for key, h := range c.Profiles {
 		if !ids(key) ||
 			!positive(1e7, h.MaxInput, h.MaxOutput, h.MaxRPS) ||
-			h.ErrorRPS > h.MaxRPS ||
+			h.ErrorRPS > h.MaxRPS || h.ErrorRPS < 0 || h.MicrosPerAttempt < 0 || h.MicrosPerAttempt > 1e7 || p.Objective == "cost" && h.MicrosPerAttempt == 0 ||
 			!positive(60000, h.TTFTms, h.TPOTms) ||
 			!positive(1e12, h.KVBytes, h.WireBytes, h.JointCost) {
 			return "invalid-calibration"
@@ -237,7 +243,8 @@ func (b Bundle) Validate() string {
 			!ids(a.Zones...) ||
 			seen[a.Name] ||
 			!positive(1e7, a.Input, a.Output, a.Demand) ||
-			a.RetryPermille > 1000 ||
+			a.Priority < 0 || a.Priority > model.MaxInt || a.RetryPermille > 1000 || a.RetryPermille < 0 || a.MaxWaitSec < 0 || a.MaxWaitSec > 3600 ||
+			a.PreferredModel != "" && (p.Objective == "" || !slices.Contains(a.Models, a.PreferredModel)) ||
 			!slices.Contains([]string{"new", "replayable", "interrupted", "external-effect"}, a.Session) {
 			return "invalid-class"
 		}
@@ -245,7 +252,7 @@ func (b Bundle) Validate() string {
 	}
 	seen = map[string]bool{}
 	for _, x := range s.Scenarios {
-		if !ids(x.Name) || seen[x.Name] || x.RetryPermille > 1000 || x.RecoverySec > 3600 {
+		if !ids(x.Name) || seen[x.Name] || x.RetryPermille < 0 || x.RetryPermille > 1000 || x.RecoverySec < 0 || x.RecoverySec > 3600 {
 			return "invalid-scenario"
 		}
 		seen[x.Name] = true
@@ -255,7 +262,7 @@ func (b Bundle) Validate() string {
 			}
 		}
 		for k, v := range x.DeratePermille {
-			if _, ok := s.Resources[k]; !ok || v > 1000 {
+			if _, ok := s.Resources[k]; !ok || v < 0 || v > 1000 {
 				return "invalid-derating"
 			}
 		}

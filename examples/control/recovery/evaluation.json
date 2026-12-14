@@ -1,0 +1,14 @@
+{
+  "requestId": "staged-recovery",
+  "scope": "chat-prod",
+  "snapshot": "sha256:bb053001b10cb9b35d9d7367fefd3205048f08708dc1e5b026cb33889b7e3dc0",
+  "policy": "sha256:5079e19f64d640b8867215dd315cc303d153cfe16d16debc689b78f9a6649d37",
+  "calibration": "sha256:dd491e874b68327ac079a57e3ce930fc08da5faf070d5c07b909a53e15f7b61b",
+  "failedDomains": [
+    "idc-a"
+  ],
+  "demandRps": 100,
+  "horizonSec": 300,
+  "mode": "Replay",
+  "seed": 42
+}

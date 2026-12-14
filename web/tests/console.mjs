@@ -128,6 +128,7 @@ try {
     await click("新建容量评估");
     await click("提交评估");
     await page.locator("tbody tr").first().click();
+    await see("未分配流量与等价模型");
     await click("导出证据");
     await click("关闭");
     await routing(page, host);

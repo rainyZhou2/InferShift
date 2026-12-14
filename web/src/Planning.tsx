@@ -615,6 +615,68 @@ function Details({
               {k}
             </p>
           ))}
+          {info.proof?.Optimization && (
+            <p className="note">
+              {tr("调度目标")} ·{" "}
+              {tr(
+                (
+                  {
+                    capacity: "容量优先",
+                    cost: "成本优先",
+                    latency: "时延优先",
+                  } as const
+                )[info.proof.Optimization.Objective],
+              )}
+              {" · "}
+              {tr("基线与选定方案")} {info.proof.Optimization.BaselineRPS} →{" "}
+              {info.proof.Optimization.SelectedRPS} RPS
+              {info.proof.Optimization.MicrosPerSec !== undefined && (
+                <>
+                  {" "}
+                  · {tr("每秒微单位成本")}{" "}
+                  {info.proof.Optimization.MicrosPerSec}
+                </>
+              )}
+            </p>
+          )}
+          {info.proof?.Disposition && (
+            <details open>
+              <summary>{tr("未分配流量与等价模型")}</summary>
+              <p className="note">
+                {tr(
+                  "限流、延期和中断合计为当前缺口。等价模型流量已计入承接量。延期仅为预测，恢复后需重新评估和审批。",
+                )}
+              </p>
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{tr("业务类")}</th>
+                      <th>{tr("限流 RPS")}</th>
+                      <th>{tr("延期 RPS")}</th>
+                      <th>{tr("中断 RPS")}</th>
+                      <th>{tr("等价模型 RPS")}</th>
+                      <th>{tr("重新评估")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(info.proof.Disposition).map(([name, d]) => (
+                      <tr key={name}>
+                        <td>{name}</td>
+                        <td>{d.LimitedRPS}</td>
+                        <td>{d.DeferredRPS}</td>
+                        <td>{d.InterruptedRPS}</td>
+                        <td>{d.AlternateRPS}</td>
+                        <td>
+                          {d.ReevaluateSec ? "+" + d.ReevaluateSec + "s" : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
           {info.d.steps.map((step) => (
             <div key={step.offsetSec}>
               <h3>

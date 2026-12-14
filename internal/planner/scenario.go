@@ -62,6 +62,10 @@ func EvaluateEligible(ctx context.Context, e model.Evaluation, id string, b Bund
 		}
 	}
 	first := allocate(ctx, e, id, b, existing, now)
+	if first.Decision.Verdict == "BLOCKED" {
+		first.describe(b)
+		first.Decision.Proof = model.Hash(first.Evidence)
+	}
 	if first.Decision.Verdict != "CANDIDATE" {
 		return first
 	}
@@ -92,6 +96,7 @@ func EvaluateEligible(ctx context.Context, e model.Evaluation, id string, b Bund
 	if step.Unassigned > 0 {
 		first.forecast(ctx, e, b, existing, now)
 	}
+	first.describe(b)
 	// The proof binds the entire group, including scenario outcomes and any
 	// forecast. Hash it only after all evidence has been collected.
 	first.Decision.Proof = model.Hash(first.Evidence)
@@ -102,26 +107,47 @@ func EvaluateEligible(ctx context.Context, e model.Evaluation, id string, b Bund
 }
 
 func (first *Result) forecast(ctx context.Context, e model.Evaluation, b Bundle, existing map[string]Budget, now time.Time) {
-	recovered := slices.Clone(b.Snapshot.Scenarios)
-	var offset int64
-	for i, x := range recovered {
-		if x.RecoverySec == 0 || len(x.DeratePermille) == 0 {
+	deadline := min(e.Horizon, b.Until()-now.Unix())
+	var times []int64
+	for _, x := range b.Snapshot.Scenarios {
+		if x.RecoverySec > 0 && len(x.DeratePermille) > 0 {
+			times = append(times, x.RecoverySec)
+		}
+	}
+	slices.Sort(times)
+	b.Snapshot.Scenarios = slices.Clone(b.Snapshot.Scenarios)
+	previous := first.Evidence.Unassigned
+	for _, t := range slices.Compact(times) {
+		steps := first.Decision.Steps
+		last := steps[len(steps)-1]
+		offset := max(t, last.Offset+b.Policy.HoldSec)
+		if offset+b.Policy.HoldSec > deadline || len(steps) >= 32 || last.Unassigned == 0 || ctx.Err() != nil {
+			return
+		}
+		changed := false
+		for i, x := range b.Snapshot.Scenarios {
+			if x.RecoverySec > 0 && x.RecoverySec <= offset && len(x.DeratePermille) > 0 {
+				b.Snapshot.Scenarios[i].DeratePermille = map[string]int64{}
+				changed = true
+			}
+		}
+		if !changed {
 			continue
 		}
-		offset = max(offset, x.RecoverySec, b.Policy.HoldSec)
-		recovered[i].DeratePermille = map[string]int64{}
-	}
-	if offset == 0 || offset+b.Policy.HoldSec > e.Horizon {
-		return
-	}
-	b.Snapshot.Scenarios = recovered
-	next := allocate(ctx, e, first.Decision.PlanID, b, existing, now)
-	if next.Decision.Verdict == "CANDIDATE" && next.Decision.Steps[0].Unassigned < first.Decision.Steps[0].Unassigned {
+		next := allocate(ctx, e, first.Decision.PlanID, b, existing, now)
+		if next.Decision.Verdict != "CANDIDATE" || next.Decision.Steps[0].Unassigned >= last.Unassigned {
+			continue
+		}
+		// Forecasts must preserve every earlier commitment, including lower tiers.
+		if slices.ContainsFunc(b.Policy.Classes, func(c Class) bool { return next.Evidence.Unassigned[c.Name] > previous[c.Name] }) {
+			continue
+		}
 		prediction := next.Decision.Steps[0]
 		prediction.Offset = offset
 		prediction.Advance = "verified-recovery-and-new-plan"
-		first.Evidence.ForecastUnassigned = next.Evidence.Unassigned
-		first.Decision.Steps = append(first.Decision.Steps, prediction)
+		previous = next.Evidence.Unassigned
+		first.Evidence.ForecastUnassigned = previous
+		first.Decision.Steps = append(steps, prediction)
 	}
 }
 

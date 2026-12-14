@@ -59,6 +59,10 @@ func (b Bundle) ReplayBudget(ctx context.Context, e model.Evaluation, r Result, 
 	if ctx.Err() != nil {
 		return ReplayBudget{}, ctx.Err()
 	}
+	// Legacy proofs had no optional dispatch guidance.
+	if (p.Disposition != nil || b.Policy.Objective != "" || slices.ContainsFunc(b.Policy.Classes, func(c Class) bool { return c.MaxWaitSec > 0 })) && !maps.Equal(checked.Evidence.Disposition, p.Disposition) || model.Hash(checked.Evidence.Optimization) != model.Hash(p.Optimization) {
+		return ReplayBudget{}, invalid
+	}
 	if checked.Decision.Verdict != "CANDIDATE" || model.Hash(checked.Decision.Steps) != model.Hash(d.Steps) || !maps.Equal(checked.Evidence.Charges, p.Charges) || !maps.Equal(checked.Evidence.Config, p.Config) || !maps.Equal(checked.Evidence.Unassigned, p.Unassigned) || !slices.Equal(checked.Evidence.Scenarios, p.Scenarios) || !maps.Equal(checked.Evidence.Capacity, p.Capacity) || !maps.Equal(checked.Evidence.Remaining, p.Remaining) {
 		return ReplayBudget{}, invalid
 	}

@@ -24,11 +24,13 @@ type PreviousPlan struct {
 }
 
 type Evidence struct {
-	AtomicShards                                          []AtomicShard       `json:",omitempty"`
-	Cells                                                 map[string][]string `json:",omitempty"`
-	PoolSources                                           map[string]string   `json:",omitempty"`
-	Previous                                              *PreviousPlan       `json:",omitempty"`
-	Shadow                                                *ShadowEvidence     `json:",omitempty"`
+	Optimization                                          *Comparison            `json:",omitempty"`
+	Disposition                                           map[string]Disposition `json:",omitempty"`
+	AtomicShards                                          []AtomicShard          `json:",omitempty"`
+	Cells                                                 map[string][]string    `json:",omitempty"`
+	PoolSources                                           map[string]string      `json:",omitempty"`
+	Previous                                              *PreviousPlan          `json:",omitempty"`
+	Shadow                                                *ShadowEvidence        `json:",omitempty"`
 	ForecastUnassigned                                    map[string]int64
 	Outcomes                                              map[string]Outcome
 	Seed                                                  int64
@@ -79,7 +81,7 @@ func initialResult(e model.Evaluation, id string, now time.Time, reason string) 
 	return Result{d, proof}
 }
 
-func allocate(ctx context.Context, e model.Evaluation, id string, b Bundle, existing map[string]Budget, now time.Time) Result {
+func allocateOrdered(ctx context.Context, e model.Evaluation, id string, b Bundle, existing map[string]Budget, now time.Time, order ordering) Result {
 	s, p := b.Snapshot, b.Policy
 	r := initialResult(e, id, now, "no-feasible-route")
 	d, proof := &r.Decision, &r.Evidence
@@ -104,7 +106,9 @@ func allocate(ctx context.Context, e model.Evaluation, id string, b Bundle, exis
 		proof.Remaining[k] = max(0, cap-existing[k].Used)
 	}
 	classes := slices.Clone(p.Classes)
-	slices.SortFunc(classes, func(a, b Class) int { return cmp.Or(cmp.Compare(b.Priority, a.Priority), cmp.Compare(a.Name, b.Name)) })
+	slices.SortFunc(classes, func(a, b Class) int {
+		return cmp.Or(cmp.Compare(b.Priority, a.Priority), cmp.Compare(order.options[a.Name], order.options[b.Name]), cmp.Compare(a.Name, b.Name))
+	})
 	step := model.Step{Hold: p.HoldSec, Unassigned: e.Demand, Advance: "three-healthy-windows", Stop: "freeze-on-breach"}
 	addBudget := func(key string, cap int64) {
 		prior := existing[key]
@@ -152,7 +156,7 @@ func allocate(ctx context.Context, e model.Evaluation, id string, b Bundle, exis
 			}
 		}
 		slices.SortFunc(routes, func(a, b route) int {
-			return cmp.Or(cmp.Compare(a.profile.WireBytes, b.profile.WireBytes), cmp.Compare(a.cold, b.cold), cmp.Compare(a.pool.ID, b.pool.ID))
+			return cmp.Or(order.compare(a, b), cmp.Compare(a.profile.WireBytes, b.profile.WireBytes), cmp.Compare(a.cold, b.cold), cmp.Compare(a.pool.ID, b.pool.ID))
 		})
 		for _, path := range routes {
 			maxRPS := min(left, proof.Remaining[policy])

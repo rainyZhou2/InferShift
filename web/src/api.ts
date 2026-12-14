@@ -119,6 +119,22 @@ export type AtomicShard = {
   Digest: string;
 };
 export type PlanEvidence = {
+  Optimization?: {
+    Objective: "capacity" | "latency" | "cost";
+    BaselineRPS: number;
+    SelectedRPS: number;
+    MicrosPerSec?: number;
+  };
+  Disposition?: Record<
+    string,
+    {
+      LimitedRPS: number;
+      DeferredRPS: number;
+      InterruptedRPS: number;
+      AlternateRPS: number;
+      ReevaluateSec: number;
+    }
+  >;
   PoolSources?: Record<string, string>;
   Cells?: Record<string, string[]>;
   Charges?: Record<string, number>;
