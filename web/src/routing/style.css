@@ -1,0 +1,63 @@
+.route-summary,
+.route-params {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.route-summary {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 0 21px 20px;
+}
+.route-summary b,
+.route-params b {
+  display: block;
+  font-size: 15px;
+  margin-top: 3px;
+}
+.route-note,
+.route-site {
+  background: #f5f8fd;
+  padding: 14px 16px;
+  border-radius: 10px;
+}
+.route-note {
+  margin: 0 20px 18px;
+}
+.route-path {
+  margin: 14px 0;
+  color: #2159cb;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.route-path small {
+  display: block;
+}
+.route-filter {
+  display: grid;
+  gap: 10px;
+  padding: 16px 21px;
+}
+.route-site > .between {
+  margin-bottom: 10px;
+}
+.route-check {
+  flex-direction: row;
+  align-items: center;
+}
+.route-check input {
+  min-height: auto;
+}
+.route-form footer {
+  position: sticky;
+  bottom: 0;
+  padding: 14px 0;
+  background: white;
+  border-top: 1px solid var(--stroke);
+}
+@media (max-width: 760px) {
+  .route-summary,
+  .route-params {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

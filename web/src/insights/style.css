@@ -1,0 +1,172 @@
+.insight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+  min-width: 0;
+}
+.insight .panel > header {
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.insight .panel > header > div {
+  max-width: 100%;
+}
+.insight .insPad {
+  padding: 0 20px 18px;
+}
+.insight .insPad > .note:last-child {
+  margin-bottom: 0;
+}
+.insSummary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  background: white;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+  gap: 1px;
+  overflow: hidden;
+}
+.insSummary > div {
+  padding: 15px 20px;
+  border-left: 1px solid var(--stroke);
+  margin-left: -1px;
+  min-width: 0;
+}
+.insSummary strong {
+  display: block;
+  font-size: 23px;
+  line-height: 1.4;
+  margin: 3px 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.insChart {
+  padding: 4px 22px 20px;
+  font-variant-numeric: tabular-nums;
+}
+.insChart .graph {
+  height: 155px;
+  cursor: crosshair;
+  overflow: visible;
+}
+.insight tr {
+  cursor: default;
+}
+.insight tr[data-selected="true"] {
+  background: #f2f7ff;
+}
+.insight .insTable {
+  max-height: 340px;
+  overflow: auto;
+}
+.insight progress {
+  width: 85px;
+  accent-color: var(--blue);
+}
+.insight .insGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space);
+}
+.insight .tabs {
+  overflow: auto;
+}
+.insFields summary {
+  cursor: pointer;
+  color: #386acd;
+  font-weight: 500;
+  padding-block: 4px;
+}
+.insFields[open] summary {
+  margin-bottom: 14px;
+}
+.insFields > p {
+  margin: 10px 0;
+}
+.insChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+}
+.insChecks label {
+  flex-direction: row;
+  align-items: center;
+}
+.insChecks input[type="checkbox"] {
+  min-height: 16px;
+  height: 16px;
+  width: 16px;
+  accent-color: var(--blue);
+  opacity: 1;
+  cursor: pointer;
+  margin: 0;
+}
+.insight .insLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: start;
+}
+.insight .insRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+@media (max-width: 950px) {
+  .insight .insGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .insSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .insSummary > div {
+    padding: 12px 14px;
+  }
+  .insSummary strong {
+    font-size: 19px;
+  }
+  .insight .panel > header {
+    height: auto;
+  }
+  .insFields .formGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.reviewSources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(395px, 100%), 1fr));
+  gap: 16px 28px;
+  margin: 16px 0;
+}
+.reviewSource {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.reviewSource label {
+  flex: 1 1 206px;
+}
+.reviewSource input,
+.reviewSource select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+}
+.reviewSource input::file-selector-button {
+  background: transparent;
+  color: #2457ab;
+  cursor: pointer;
+  border: 0;
+  margin-right: 8px;
+  padding: 0 8px 0 0;
+  border-right: 1px solid var(--stroke);
+}

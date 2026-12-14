@@ -1,0 +1,27 @@
+{
+  "name": "infershift-console",
+  "version": "1.0.0-rc.7",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "test": "node tests/console.mjs",
+    "format": "prettier --write src"
+  },
+  "dependencies": {
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "lucide-react": "0.553.0",
+    "world-atlas": "2.0.2",
+    "topojson-client": "3.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "@types/topojson-client": "3.1.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.1",
+    "playwright": "1.65.0",
+    "prettier": "3.8.1"
+  }
+}
