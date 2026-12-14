@@ -16,12 +16,21 @@ LIMITS = dict(seconds=180, maxInFlight=128, deadlineMs=60000, ttftMs=60000, tpot
               predictedMs=60000, predictedTPOT=60000, predictedRPS=10000000)
 
 
+class Rejected(ValueError):
+    """Stable reason code when a measurement cannot be used for calibration."""
+
+
 def validate(run):
     check(set(run) == {"profile", "incident", "holdout", "seed"} and ID.fullmatch(run["incident"]))
     check(type(run["holdout"]) is bool and number(run["seed"]))
-    p = run["profile"]
+    return validate_profile(run["profile"])
+
+
+def validate_profile(p):
     runtime_headers(p)
-    check(set(p) - {"runtime"} == set(LIMITS) | {"key", "source", "model", "engine", "version", "steps",
+    if "maxBatch" in p:
+        check(number(p["maxBatch"]) and 0 < p["maxBatch"] <= 20000)
+    check(set(p) - {"runtime", "maxBatch"} == set(LIMITS) | {"key", "source", "model", "engine", "version", "steps",
                                    "hardwareDigest", "configDigest", "sharedPrefixTokens"})
     check(ID.fullmatch(p["key"]) and ID.fullmatch(p["source"]))
     check(p["engine"] in ("vllm", "sglang"))
@@ -188,22 +197,45 @@ def live(run, endpoint, credentials):
     return report(run, started, math.ceil(time.time()), points, "ISOLATED")
 
 
-def combine(reports):
-    """Return input fields for /v1/insights/jobs. Never submit or publish calibration."""
-    check(4 <= len(reports) <= 1024)
-    measures, incidents, seeds = [], set(), set()
-    profile = reports[0]["run"]["profile"]
+def verified_reports(reports):
+    """Check a serial isolated campaign, including every attempted load step."""
+    check(1 <= len(reports) <= 1024)
+    incidents, seeds = set(), set()
     previous = 0
-    for value in sorted(reports, key=lambda v:v["start"]):
+    ordered = sorted(reports, key=lambda v: v["start"])
+    for value in ordered:
         run = value["run"]
-        check(run["profile"] == profile and value["origin"] == "ISOLATED" and value["status"] == "OBSERVED")
-        check(run["seed"] not in seeds and run["incident"] not in incidents and value["start"] >= previous)
+        if value["origin"] != "ISOLATED":
+            raise Rejected("non-isolated")
+        if value["status"] != "OBSERVED":
+            raise Rejected("incomplete-ramp")
+        if run["seed"] in seeds or run["incident"] in incidents:
+            raise Rejected("duplicate-incident")
+        if value["start"] < previous:
+            raise Rejected("overlapping-ramps")
         points = [step["requests"] for step in value["steps"]]
-        check(value == report(run, value["start"], value["end"], points, "ISOLATED"))
+        rebuilt = report(run, value["start"], value["end"], points, "ISOLATED")
+        # JSON boolean and numeric fields must not compare equal via Python's True == 1.
+        check(encode(value) == encode(rebuilt))
+        seconds = run["profile"]["seconds"]
+        gaps = run["profile"]["outputTokens"] - 1
+        # TPOT is rounded up. Even its lower endpoint must fit before the terminal frame.
+        if value["end"] - value["start"] < seconds * len(points) or any(
+                r["terminalMs"] < r["ttftMs"] + (r["tpotMs"] - 1) * gaps for rows in points for r in rows):
+            raise Rejected("invalid-timing")
+        check(all(len(s["requests"]) == s["rps"] * seconds for s in rebuilt["steps"]))
         previous = value["end"]
         seeds.add(run["seed"])
         incidents.add(run["incident"])
-        measures.append(value["measurement"])
+    return ordered
+
+
+def combine(reports):
+    """Return input fields for /v1/insights/jobs. Never submit or publish calibration."""
+    ordered = verified_reports(reports)
+    profile = ordered[0]["run"]["profile"]
+    check(all(v["run"]["profile"] == profile for v in ordered))
+    measures = [v["measurement"] for v in ordered]
     train = [v for v in measures if not v["Holdout"]]
     holdout = [v for v in measures if v["Holdout"]]
     check(len(train) >= 3 and holdout and train[-1]["At"] < holdout[0]["At"])

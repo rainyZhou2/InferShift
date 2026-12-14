@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InferShift offline benchmark catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision", "until", "holdoutFrom", "maxAgeSec", "maxDriftPct", "profiles"],
+  "properties": {
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740990},
+    "until": {"$ref": "#/$defs/positive"},
+    "holdoutFrom": {"$ref": "#/$defs/positive"},
+    "maxAgeSec": {"$ref": "#/$defs/positive"},
+    "maxDriftPct": {"type": "integer", "minimum": 1, "maximum": 100},
+    "profiles": {
+      "type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["profile", "errorRPS"],
+        "properties": {
+          "profile": {"$ref": "#/$defs/profile"},
+          "errorRPS": {"type": "integer", "minimum": 0, "maximum": 9999999}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "maxLength": 63},
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "maxLength": 71},
+    "positive": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "ms": {"type": "integer", "minimum": 1, "maximum": 60000},
+    "vocab": {"type": "integer", "minimum": 1, "maximum": 2147483648},
+    "runtime": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "revision", "tokenizerDigest", "templateDigest"],
+      "properties": {
+        "version": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$", "maxLength": 128},
+        "revision": {"$ref": "#/$defs/positive"},
+        "tokenizerDigest": {"$ref": "#/$defs/digest"},
+        "templateDigest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "source", "model", "engine", "version", "hardwareDigest", "configDigest",
+                   "steps", "seconds", "maxInFlight", "deadlineMs", "ttftMs", "tpotMs", "inputTokens",
+                   "outputTokens", "sharedPrefixTokens", "vocabStart", "vocabSize",
+                   "predictedMs", "predictedTPOT", "predictedRPS"],
+      "properties": {
+        "key": {"$ref": "#/$defs/id"},
+        "source": {"$ref": "#/$defs/id"},
+        "model": {"type": "string", "minLength": 1, "maxLength": 256},
+        "engine": {"enum": ["vllm", "sglang"]},
+        "version": {"type": "string", "minLength": 1, "maxLength": 256},
+        "hardwareDigest": {"$ref": "#/$defs/digest"},
+        "configDigest": {"$ref": "#/$defs/digest"},
+        "runtime": {"$ref": "#/$defs/runtime"},
+        "steps": {
+          "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true,
+          "items": {"type": "integer", "minimum": 1, "maximum": 5000}
+        },
+        "seconds": {"type": "integer", "minimum": 1, "maximum": 180},
+        "maxInFlight": {"type": "integer", "minimum": 1, "maximum": 128},
+        "maxBatch": {"type": "integer", "minimum": 1, "maximum": 20000},
+        "deadlineMs": {"$ref": "#/$defs/ms"},
+        "ttftMs": {"$ref": "#/$defs/ms"},
+        "tpotMs": {"$ref": "#/$defs/ms"},
+        "inputTokens": {"type": "integer", "minimum": 1, "maximum": 65536},
+        "outputTokens": {"type": "integer", "minimum": 2, "maximum": 4096},
+        "sharedPrefixTokens": {"type": "integer", "minimum": 0, "maximum": 65536},
+        "vocabStart": {"$ref": "#/$defs/vocab"},
+        "vocabSize": {"$ref": "#/$defs/vocab"},
+        "predictedMs": {"$ref": "#/$defs/ms"},
+        "predictedTPOT": {"$ref": "#/$defs/ms"},
+        "predictedRPS": {"type": "integer", "minimum": 1, "maximum": 10000000}
+      }
+    }
+  }
+}
