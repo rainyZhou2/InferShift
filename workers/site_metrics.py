@@ -26,6 +26,8 @@ VALUE = re.compile(r"\+?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,5})?
 def _topology(text, ids):
     lines = [s.split() for s in text.splitlines() if s.strip()]
     check(lines and "CPU" in lines[0] and "NUMA" in lines[0])
+    # Some drivers underline the topology header even when stdout is a pipe.
+    lines[0] = re.sub(r"\x1b\[(?:0|4)m", "", " ".join(lines[0])).split()
     columns = lines[0][:lines[0].index("CPU")]
     check(len(columns) == len(set(columns)) and set(ids) == {v for v in columns if v.startswith("GPU")})
     slots = {name: i + 1 for i, name in enumerate(columns) if name in ids}
@@ -53,7 +55,26 @@ def _topology(text, ids):
         yield name, numa[name], sorted(ids[peer] for peer, link in peers.items() if link.startswith("NV"))
 
 
-def inventory(node, readings, topology, at, partitions=None):
+def _mig_unsupported(uid):
+    """Require NVML to rule out MIG on this UUID before trusting two N/A flags."""
+    import ctypes as c
+    try:
+        lib = c.CDLL("libnvidia-ml.so.1")
+        if lib.nvmlInit_v2() != 0:
+            return False
+        try:
+            handle, current, pending = c.c_void_p(), c.c_uint(), c.c_uint()
+            if lib.nvmlDeviceGetHandleByUUID(uid.encode("ascii"), c.byref(handle)) != 0 or not handle.value:
+                return False
+            # NVML_ERROR_NOT_SUPPORTED. Missing symbols and permission errors are not evidence.
+            return lib.nvmlDeviceGetMigMode(handle, c.byref(current), c.byref(pending)) == 3
+        finally:
+            lib.nvmlShutdown()
+    except (OSError, AttributeError):
+        return False
+
+
+def inventory(node, readings, topology, at, partitions=None, *, _live=False):
     check(("mig" in node) == (partitions is not None))
     check(number(at) and at > 0 and number(node["count"]) and 1 <= node["count"] <= 256)
     check(re.fullmatch("[A-Za-z0-9][A-Za-z0-9._-]{0,62}", node["sku"]))
@@ -65,6 +86,8 @@ def inventory(node, readings, topology, at, partitions=None):
         if partitions and uid in partitions["parents"]:
             check(mig == pending == "Enabled")
             util = str(partitions["parents"][uid])
+        elif _live and not partitions and mig == pending == "[N/A]":
+            check(_mig_unsupported(uid))
         else:
             check(mig == pending == "Disabled")
         check(all(re.fullmatch("[0-9]{1,16}", v) for v in (index, memory, used, util, ecc)))
@@ -96,7 +119,7 @@ def scan(node, executable="nvidia-smi", *, proof=None, key=None):
     at = int(time.time())
     partitions = verified(node, query("-L"), proof, key, at) if "mig" in node else None
     return inventory(node, query("--query-gpu=" + GPU_FIELDS, "--format=csv,noheader,nounits"),
-                     query("topo", "-m"), at, partitions)
+                     query("topo", "-m"), at, partitions, _live=True)
 
 
 def _labels(body):

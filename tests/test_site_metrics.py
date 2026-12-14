@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 GPU = """0, GPU-a, NVIDIA A100, 40960, 4200, 25, Disabled, Disabled, 0
 1, GPU-b, NVIDIA A100, 40960, 2300, 38, Disabled, Disabled, 1
@@ -51,6 +52,58 @@ class Hardware(unittest.TestCase):
                          (GPU.replace("NVIDIA A100", "NVIDIA V100"), TOPO)]:
             with self.subTest(gpu=gpu, matrix=topo), self.assertRaises(ValueError):
                 self.inventory(NODE, gpu, topo, 100)
+
+    def test_smi_topology_decorated_header(self):
+        header, body = TOPO.split("\n", 1)
+        decorated = "\x1b[4m" + header + "\x1b[0m\n" + body
+        self.assertEqual(self.inventory(NODE, GPU, decorated, 100), self.inventory(NODE, GPU, TOPO, 100))
+        with self.assertRaises(ValueError):
+            self.inventory(NODE, GPU, decorated.replace("\x1b[4m", "\x1b[2J"), 100)
+
+    def test_na_mig_needs_independent_device_capability(self):
+        from workers.site_metrics import scan
+        row = GPU.replace("Disabled", "[N/A]")
+        with self.assertRaises(ValueError):
+            self.inventory(NODE, row, TOPO, 100)
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "nvidia-smi"
+            for raw, permitted, expected in [
+                (row, {"GPU-a", "GPU-b"}, True),
+                (row, {"GPU-a"}, False),
+                (row.replace("[N/A]", "Disabled", 1), {"GPU-a", "GPU-b"}, False),
+                (row.replace("25,", "[N/A],", 1), {"GPU-a", "GPU-b"}, False),
+            ]:
+                exe.write_text("#!/bin/sh\ncase \"$1\" in\n--query-gpu=*) cat <<'IN'\n" + raw +
+                               "IN\n;;\ntopo) cat <<'IN'\n" + TOPO + "IN\n;;\n*) exit 1;;\nesac\n")
+                exe.chmod(0o700)
+                with patch("workers.site_metrics._mig_unsupported", side_effect=permitted.__contains__):
+                    if expected:
+                        self.assertEqual(scan(NODE, exe)["Devices"], self.inventory(NODE, GPU, TOPO, 100)["Devices"])
+                    else:
+                        with self.assertRaises(ValueError):
+                            scan(NODE, exe)
+
+    def test_nvml_only_accepts_explicit_unsupported_status_for_resolved_uuid(self):
+        import ctypes
+        from workers.site_metrics import _mig_unsupported
+
+        def resolve(uid, handle):
+            self.assertEqual(uid, b"GPU-a")
+            ctypes.cast(handle, ctypes.POINTER(ctypes.c_void_p))[0] = 1
+            return 0
+
+        for init, lookup, status, expected in [(0, True, 3, True), (0, True, 0, False), (0, True, 4, False),
+                                                (0, False, 3, False), (4, False, 3, False)]:
+            lib = Mock()
+            lib.nvmlInit_v2.return_value = init
+            lib.nvmlDeviceGetHandleByUUID.side_effect = resolve if lookup else lambda *_: 6
+            lib.nvmlDeviceGetMigMode.return_value = status
+            with self.subTest(init=init, lookup=lookup, status=status), patch("ctypes.CDLL", return_value=lib):
+                self.assertIs(_mig_unsupported("GPU-a"), expected)
+                self.assertEqual(lib.nvmlShutdown.call_count, int(init == 0))
+                self.assertEqual(lib.nvmlDeviceGetMigMode.call_count, int(lookup))
+        with patch("ctypes.CDLL", side_effect=OSError):
+            self.assertFalse(_mig_unsupported("GPU-a"))
 
     def test_live_subprocess_uses_readonly_smi_queries(self):
         from workers.site_metrics import scan

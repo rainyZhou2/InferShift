@@ -28,3 +28,7 @@ python3 -B tools/site_dcgm.py \
 ```sh
 python3 -B -m unittest discover -s tests -p 'test_site_dcgm.py' -v
 ```
+
+## 不支持 MIG 的整卡
+
+部分驱动在 `nvidia-smi topo -m` 表头中加入下划线与复位控制符。节点只过滤表头的这两种格式。整卡的 MIG 当前与待生效状态均为 `[N/A]` 时，现场采集器通过 `libnvidia-ml.so.1` 按同一 UUID 查询能力。仅当 NVML 明确返回不支持 MIG 时才能继续。离线输入、动态库不可用、状态不一致、权限不足和切片配置都不能使用这一例外。
