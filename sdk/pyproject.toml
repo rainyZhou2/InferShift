@@ -8,4 +8,4 @@ version = "1.0.0rc7"
 requires-python = ">=3.11"
 
 [tool.setuptools]
-py-modules = ["infershift_client", "infershift_runtime"]
+py-modules = ["infershift_client", "infershift_runtime", "infershift_cache"]

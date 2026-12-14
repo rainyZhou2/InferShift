@@ -1,0 +1,119 @@
+{
+  "kind": "cache.replay.v1",
+  "atMs": 200,
+  "binding": "1111111111111111111111111111111111111111111111111111111111111111",
+  "keyEpoch": 3,
+  "inputTokens": 51,
+  "maxReuseTokens": 48,
+  "prefillTokensPerSecond": 1000,
+  "chain": [
+    {
+      "block": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "tokens": 16
+    },
+    {
+      "block": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "tokens": 16
+    },
+    {
+      "block": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "tokens": 16
+    }
+  ],
+  "transfer": {
+    "wireBytesPerSecond": 100000,
+    "queueMs": 2,
+    "rttMs": 1,
+    "budgetBytes": 10000,
+    "memoryBytes": 8192
+  },
+  "replicas": [
+    {
+      "slot": 1,
+      "generation": 1,
+      "binding": "1111111111111111111111111111111111111111111111111111111111111111",
+      "keyEpoch": 3,
+      "watermarkMs": 200,
+      "lastSeq": 4,
+      "events": [
+        {
+          "event": "RESET",
+          "generation": 1,
+          "seq": 1,
+          "atMs": 101
+        },
+        {
+          "event": "STORE",
+          "generation": 1,
+          "seq": 2,
+          "atMs": 102,
+          "block": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "parent": "",
+          "tokens": 16,
+          "tier": "HBM",
+          "untilMs": 400
+        },
+        {
+          "event": "STORE",
+          "generation": 1,
+          "seq": 3,
+          "atMs": 103,
+          "block": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "parent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "tokens": 16,
+          "tier": "EXTERNAL",
+          "wireBytes": 800,
+          "memoryBytes": 1024,
+          "untilMs": 400
+        },
+        {
+          "event": "STORE",
+          "generation": 1,
+          "seq": 4,
+          "atMs": 104,
+          "block": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "parent": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "tokens": 16,
+          "tier": "EXTERNAL",
+          "wireBytes": 800,
+          "memoryBytes": 1024,
+          "untilMs": 400
+        }
+      ]
+    },
+    {
+      "slot": 2,
+      "generation": 1,
+      "binding": "1111111111111111111111111111111111111111111111111111111111111111",
+      "keyEpoch": 3,
+      "watermarkMs": 200,
+      "lastSeq": 3,
+      "events": [
+        {
+          "event": "RESET",
+          "generation": 1,
+          "seq": 1,
+          "atMs": 101
+        },
+        {
+          "event": "STORE",
+          "generation": 1,
+          "seq": 2,
+          "atMs": 102,
+          "block": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "parent": "",
+          "tokens": 16,
+          "tier": "HBM",
+          "untilMs": 400
+        },
+        {
+          "event": "EVICT",
+          "generation": 1,
+          "seq": 3,
+          "atMs": 103,
+          "block": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    }
+  ]
+}
