@@ -23,8 +23,8 @@ def checksums(files: list[Path], base: Path) -> str:
 def source_files() -> list[Path]:
     # Packaging also runs outside Git. Only include public docs and README assets.
     files = [ROOT / name for name in (
-        "README.md", "docs/README.zh-CN.md", "docs/THIRD_PARTY_NOTICES.txt",
-        "docs/assets/badges-en.svg", "docs/assets/badges-zh.svg", "docs/assets/console-overview.png",
+        "LICENSE", "README.md", "docs/README.zh-CN.md", "docs/THIRD_PARTY_NOTICES.txt",
+        "docs/assets/console-overview.png",
         "docs/assets/console-topology.png", "docs/assets/console-replay.png", "docs/assets/console-simulation.png",
         "docs/assets/console-walkthrough.gif", "docs/assets/console-simulation.gif",
         "Makefile", "Dockerfile", ".gitignore", ".dockerignore",

@@ -31,8 +31,6 @@ Thumbs.db
 !/docs/THIRD_PARTY_NOTICES.txt
 !/docs/assets/
 /docs/assets/*
-!/docs/assets/badges-en.svg
-!/docs/assets/badges-zh.svg
 !/docs/assets/console-overview.png
 !/docs/assets/console-topology.png
 !/docs/assets/console-replay.png

@@ -1,6 +1,16 @@
 <h1 align="center">InferShift</h1>
 <p align="center"><strong>大模型推理服务发生故障时，算清每个机房还能接多少流量。</strong></p>
-<p align="center"><img src="assets/badges-zh.svg" width="660" alt="1.0 RC7 · Kubernetes · Prometheus · Python 3.11+ · 只读采集器"></p>
+<p align="center">
+  <a href="../deploy/control/Chart.yaml"><img src="https://img.shields.io/badge/release-v1.0.0--rc.7-007ec6?style=flat" alt="release v1.0.0-rc.7"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-007ec6?style=flat" alt="license Apache-2.0"></a>
+  <a href="../go.mod"><img src="https://img.shields.io/badge/Go-1.25-00add8?style=flat" alt="Go 1.25"></a>
+  <a href="#本地运行"><img src="https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat" alt="Python 3.11+"></a>
+  <a href="../web/package.json"><img src="https://img.shields.io/badge/Node.js-22.12%2B-5fa04e?style=flat" alt="Node.js 22.12+"></a><br>
+  <a href="../deploy/observer/observer.py"><img src="https://img.shields.io/badge/observer-read--only-00897b?style=flat" alt="observer read-only"></a>
+  <a href="#接入真实集群"><img src="https://img.shields.io/badge/metrics-Prometheus-e6522c?style=flat" alt="metrics Prometheus"></a>
+  <a href="../internal/store/etcd.go"><img src="https://img.shields.io/badge/storage-etcd-7656be?style=flat" alt="storage etcd"></a>
+  <a href="../deploy"><img src="https://img.shields.io/badge/deploy-Kubernetes-326ce5?style=flat" alt="deploy Kubernetes"></a>
+</p>
 <p align="center"><a href="../README.md">English</a> · <strong>简体中文</strong></p>
 <p align="center"><a href="#本地运行">快速开始</a> · <a href="#体验控制台">控制台</a> · <a href="#切流过程">切流过程</a> · <a href="#本地验证">测试</a> · <a href="../contracts/openapi.yaml">API</a></p>
 
