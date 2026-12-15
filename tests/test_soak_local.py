@@ -140,3 +140,20 @@ class SoakTests(unittest.TestCase):
                     dict(AssignedRPS=0), dict(EligiblePools=129), dict(Status="UNKNOWN")):
             with self.subTest(bad=bad), self.assertRaises(soak.Failure):
                 soak.check_hot(dict(row, **bad), samples.copy(), status.copy())
+
+class HeartbeatDiagnostics(unittest.TestCase):
+    def test_window_breakdown_preserved_on_failure(self):
+        record = {}
+        with patch("soak_local.time.monotonic", side_effect=[0, 1, 3, 12]):
+            phases = soak.HeartbeatPhases(record)
+            phases.mark("clock")
+            phases.mark("submit")
+            phases.mark("readback")
+        self.assertEqual(record["heartbeatMS"], {"clock": 1000, "submit": 2000, "readback": 9000})
+        with self.assertRaisesRegex(soak.Failure, "visibility"):
+            phases.visible(0)
+
+    def test_telemetry_is_numeric_bounded_and_redacted(self):
+        rows = b'# HELP a b\nprocess_cpu_seconds_total 3.5\nunknown_label{user="p"} 1\ninfershift_runtime_heap_bytes 50\nprocess_resident_memory_bytes NaN'
+        self.assertEqual(soak.runtime_counters(rows), {"process_cpu_seconds_total": 3.5,
+                                                       "infershift_runtime_heap_bytes": 50})

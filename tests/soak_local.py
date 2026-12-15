@@ -3,6 +3,9 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import ExitStack
+from http.client import HTTPSConnection
+from contextlib import closing
+import ssl
 import hashlib
 import json
 import math
@@ -33,6 +36,46 @@ class Failure(Exception):
 def require(condition, message):
     if not condition:
         raise Failure(message)
+
+
+class HeartbeatPhases:
+    def __init__(self, status):
+        self.status = status
+        self.status["heartbeatMS"] = {}
+        self.last = self.start = time.monotonic()
+
+    def mark(self, name):
+        now = time.monotonic()
+        self.status["heartbeatMS"][name] = math.ceil((now-self.last)*1000)
+        self.last = now
+
+    def visible(self, previous):
+        # The API timestamp is truncated to seconds. Keep the full uncertainty.
+        visible = 1000 + math.ceil((self.last-self.start)*1000)
+        self.status["maxVisibleMS"] = max(previous, visible)
+        require(0 <= visible <= 10000, "heartbeat visibility exceeded 10s")
+        return visible
+
+
+COUNTERS = frozenset("""
+infershift_runtime_gc_cycles_total infershift_runtime_gc_cpu_seconds_total
+infershift_runtime_sched_p99_seconds infershift_runtime_heap_bytes infershift_runtime_goroutines
+infershift_http_microseconds_total process_cpu_seconds_total process_resident_memory_bytes
+etcd_disk_wal_fsync_duration_seconds_sum etcd_disk_wal_fsync_duration_seconds_count
+etcd_disk_backend_commit_duration_seconds_sum etcd_disk_backend_commit_duration_seconds_count
+etcd_server_slow_read_indexes_total etcd_server_slow_apply_total etcd_mvcc_db_total_size_in_bytes
+""".split())
+
+
+def runtime_counters(raw):
+    values = {}
+    for line in raw.decode().splitlines():
+        pair = line.split()
+        if len(pair) == 2 and pair[0] in COUNTERS:
+            value = float(pair[1])
+            if math.isfinite(value) and value >= 0:
+                values[pair[0]] = value
+    return values
 
 
 class Timeline:
@@ -230,6 +273,8 @@ class Control(fixture.Integration):
             self.wait(lambda: self.ready(name, self.urls[name] + "/readyz"))
         self.frozen = json.loads(subprocess.check_output([options.scale, "-dump"], timeout=15))
         self.pool = stack.enter_context(ThreadPoolExecutor(max_workers=8))
+        self.tls = ssl.create_default_context(cafile=self.root / "ca.crt")
+        self.tls.load_cert_chain(self.root / "ingress/tls.crt", self.root / "ingress/tls.key")
         self.rotate("operator")
         self.commands = {}
         for i, key in enumerate(SITES):
@@ -287,12 +332,31 @@ class Control(fixture.Integration):
                     response.readline().strip() == b"event: refresh", "missing clock event")
             return int(response.readline().removeprefix(b"data: "))
 
+    def diagnostic_snapshot(self):
+        # Diagnostic scrapes do not supply acceptance evidence or mask a failure.
+        out = {}
+        for name, url in dict(self.urls, etcd=self.blob_db).items():
+            try:
+                with self.client.open(url + "/metrics", timeout=1) as reply:
+                    out[name] = runtime_counters(reply.read(2 * MIB))
+            except (ValueError, OSError, TimeoutError):
+                out[name] = None
+        return out
+
     def heartbeat(self, status):
+        status["runtimeBefore"] = self.diagnostic_snapshot()
+        try:
+            return self.measured_heartbeat(status)
+        finally:
+            status["runtimeAfter"] = self.diagnostic_snapshot()
+
+    def measured_heartbeat(self, status):
         self.rotate("observer", "auditor")
         status["tokenBatches"] += 1
         self.health(status)
-        begin = time.monotonic()
+        phases = HeartbeatPhases(status)
         at = self.server_time()
+        phases.mark("clock")
         require(abs(time.time() - at) < 5, "API clock skew")
         require(0 <= at - status["lastPlannerScanAt"] < 20, "planner scan stale")
         require(0 <= at - status["lastBlobGCAt"] <= 120, "blob collector stale")
@@ -304,21 +368,33 @@ class Control(fixture.Integration):
             require(0 < gap <= status["intervalSec"] + 5, "heartbeat gap")
         self.history = [*self.history[-59:], sample(at)]
 
-        def send(key):
+        def send(key, conn):
             body = dict(RequestID=f"beat-{at}-{key}", ID=key, Version=version,
                         Sample=self.history[-1])
-            result = self.call("/v1/telemetry", body, "observer", 200, f'"{version}"')[0]
+            result = self.call("/v1/telemetry", body, "observer", 200, f'"{version}"', connection=conn)[0]
             require(result["ID"] == key and result["Version"] == version, "bad receipt")
             if first:
-                self.call("/v1/clusters", self.commands[key], "operator", 200, '"1"')
+                self.call("/v1/clusters", self.commands[key], "operator", 200, '"1"', connection=conn)
 
-        list(self.pool.map(send, SITES))
-        page = self.call("/v1/fleet?after=", role="auditor")[0]
+        def burst(offset):
+            # Use one authenticated connection per sender and window. No retry
+            # on a dropped response. The same API contract checks still apply.
+            with closing(HTTPSConnection(self.urls["api"].removeprefix("https://"),
+                                         timeout=6, context=self.tls)) as conn:
+                for key in SITES[offset::8]:
+                    send(key, conn)
+
+        try:
+            list(self.pool.map(burst, range(8)))
+        finally:
+            phases.mark("submit")
+        try:
+            page = self.call("/v1/fleet?after=", role="auditor")[0]
+        finally:
+            phases.mark("readback")
         verify(page, self.history, self.server_time())
-        # The service timestamp is truncated to seconds. Include a full second of uncertainty.
-        visible = 1000 + math.ceil(1000 * (time.monotonic() - begin))
-        status["maxVisibleMS"] = max(status["maxVisibleMS"], visible)
-        require(0 <= visible <= 10000, "heartbeat visibility exceeded 10s")
+        phases.mark("verify")
+        visible = phases.visible(status["maxVisibleMS"])
         status.update(lastHeartbeatAt=at, windows=status["windows"] + 1,
                       reports=status["reports"] + len(SITES))
         return visible
@@ -394,6 +470,8 @@ def run(options, status, stopped):
                 rc = process.poll()
                 require(rc is None, f"{name} exit {rc}")
             wall, mono = time.time(), time.monotonic()
+            status["clockDriftSec"] = round((wall-clock.wall)-(mono-clock.mono), 4)
+            status["lastTickGapSec"] = round(max(wall-clock.last_wall, mono-clock.last_mono), 4)
             elapsed = clock.sample(wall, mono)
             status.update(elapsedSec=round(mono - clock.mono, 3), wallSec=round(wall - clock.wall, 3),
                           maxWatchdogGapSec=round(clock.max_gap, 3))
@@ -440,6 +518,7 @@ def run(options, status, stopped):
             if options.status:
                 print(json.dumps(dict(window=status["windows"], at=status["lastHeartbeatAt"],
                                       elapsed=status["elapsedSec"], visibleMS=latencies[-1],
+                                      heartbeatMS=status["heartbeatMS"], runtime=status["runtimeAfter"],
                                       reports=status["reports"], probeChecks=status["probeChecks"],
                                       hotChecks=status["hotChecks"], blobGCSweeps=status["blobGCSweeps"],
                                       blobGCStaged=status["blobGCStaged"], blobGCChecks=status["blobGCChecks"],

@@ -170,7 +170,7 @@ class Integration(unittest.TestCase):
                 and int(metrics["infershift_blob_gc_last_success_seconds"]) > 0
                 and int(metrics["infershift_blob_gc_errors_total"]) == 0)
 
-    def call(self, path, body=None, role="sre", code=200, version=None, svc="api"):
+    def call(self, path, body=None, role="sre", code=200, version=None, svc="api", *, connection=None):
         headers = {"Content-Type": "application/json"}
         if role:
             headers["Authorization"] = "Bearer " + self.token(role)
@@ -183,7 +183,11 @@ class Integration(unittest.TestCase):
             self.validate_contract(contract["requestBody"], body)
         req = Request(self.urls[svc] + path, packed(body) if body else None, headers)
         try:
-            res = self.client.open(req, timeout=6)
+            if connection is None:
+                res = self.client.open(req, timeout=6)
+            else:
+                connection.request(req.get_method(), req.selector, req.data, dict(req.header_items()))
+                res = connection.getresponse()
         except HTTPError as exc:
             res = exc
         with res:

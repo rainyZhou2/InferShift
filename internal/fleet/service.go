@@ -248,16 +248,23 @@ func (s Service) Report(ctx context.Context, a Actor, r Report) (Result, error) 
 	if !model.ID.MatchString(r.ID) || !model.ID.MatchString(r.RequestID) {
 		return Result{}, model.Fail(400, "invalid-report")
 	}
+	clusterKey := "fleet/" + a.Domain + r.ID
+	rk := "report-receipts/" + a.Domain + r.ID + "/" + r.RequestID
+	key := "report-keys/" + a.Domain + r.ID
 	var result Result
 	err := store.Update(ctx, s.DB, func(tx *store.Tx) error {
+		// Fetch the independent rows together. Their exact revisions are still
+		// compared at commit, including the absence of a prior receipt.
+		if err := tx.Prefetch([]string{clusterKey, rk, key}); err != nil {
+			return err
+		}
 		var c Cluster
-		if err := tx.Read("fleet/"+a.Domain+r.ID, &c); err != nil {
+		if err := tx.Read(clusterKey, &c); err != nil {
 			return err
 		}
 		if c.Source != a.Subject {
 			return model.Fail(403, "wrong-observer")
 		}
-		rk := "report-receipts/" + a.Domain + r.ID + "/" + r.RequestID
 		hash := model.Hash([]any{a.Subject, r})
 		var prior receipt
 		if err := tx.Read(rk, &prior); err == nil {
@@ -282,7 +289,6 @@ func (s Service) Report(ctx context.Context, a Actor, r Report) (Result, error) 
 			return model.Fail(400, "invalid-sample")
 		}
 		var keys []string
-		key := "report-keys/" + a.Domain + r.ID
 		if err := tx.Read(key, &keys); err != nil && !errors.Is(err, store.Missing) {
 			return err
 		}
@@ -318,7 +324,7 @@ func (s Service) Report(ctx context.Context, a Actor, r Report) (Result, error) 
 		}
 		c.save(tx, a.Domain, now)
 		if wasReady && c.State == "ACTIVE" && c.Ready(now) {
-			tx.KeepEligibility("fleet/" + a.Domain + c.ID)
+			tx.KeepEligibility(clusterKey)
 			if oldBinding.ID == c.ID && oldBinding.Allowed(now) && oldBinding.Seen <= r.Sample.At {
 				tx.KeepEligibility(keyBinding)
 			}
