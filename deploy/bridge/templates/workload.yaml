@@ -1,4 +1,7 @@
 {{- $name := printf "%s-bridge" .Release.Name -}}
+{{- if and .Values.gateway .Values.resolutions }}{{ fail "gateway and resolution workers need separate releases" }}{{ end }}
+{{- if or (empty .Values.credentialsSecret) (empty .Values.inboxClaim) }}{{ fail "credentials and a read-only inbox are required" }}{{ end }}
+{{- if and .Values.resolutions (has .Values.credentialsSecret (list "infershift-observer" "infershift-drain-reconciler")) }}{{ fail "supply a dedicated regional operator identity" }}{{ end }}
 {{- if or (lt (int .Values.replicas) 2) (not .Values.egressCIDRs) (not (hasPrefix "https://" .Values.endpoint)) }}
 {{- fail "two replicas, explicit egress ranges and an HTTPS origin are required" -}}
 {{- end }}
@@ -24,6 +27,8 @@ spec:
   template:
     metadata:
       labels: {app: {{ $name }}}
+      annotations:
+        infershift.io/credentials-revision: {{ .Values.credentialsRevision | quote }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -52,6 +57,8 @@ spec:
             - /state/bridge.db
             {{- if .Values.gateway }}
             - --gateway
+            {{- else if .Values.resolutions }}
+            - --resolutions
             {{- end }}
           startupProbe:
             exec:

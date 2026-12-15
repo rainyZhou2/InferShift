@@ -1,0 +1,5 @@
+# Dedicated release. Replace the endpoint and allowlist with the regional gateway.
+gateway: true
+endpoint: https://regional-gateway.invalid:8443
+credentialsSecret: infershift-drain-reconciler
+inboxClaim: infershift-releases

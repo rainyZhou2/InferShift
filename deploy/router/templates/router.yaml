@@ -1,6 +1,18 @@
 {{- $v := .Values -}}
 {{- $name := printf "%s-router" (.Release.Name | trunc 50 | trimSuffix "-") }}
 {{- if $v.config.Guarded }}
+{{- if $v.recovery }}
+{{- $region := $v.config.Regional }}
+{{- if or (ne $region.PlanID "follow") (lt (int $region.ReadinessTimeoutMS) 1) (gt (int $region.ReadinessTimeoutMS) 5000) (empty $region.OperatorURI) }}{{ fail "recovery requires follow, operator identity and a readiness deadline of 1-5000ms" }}{{ end }}
+{{- $pools := dict }}
+{{- range $backend := $region.Backends }}
+{{- $_ := set $pools (required "pool required" $backend.Pool) true }}
+{{- end }}
+{{- if lt (len $pools) 2 }}{{ fail "recovery requires multiple pools" }}{{ end }}
+{{- range $cidr := concat $v.clients $v.etcd $v.upstreams }}
+{{- if hasSuffix "/0" $cidr }}{{ fail "recovery requires bounded network ranges" }}{{ end }}
+{{- end }}
+{{- end }}
 {{- if lt (int $v.replicas) 3 }}{{ fail "at least three replicas required" }}{{ end }}
 {{- if eq $v.config.Regional.PlanID "replace-before-deploy" }}{{ fail "supply a guarded plan ID" }}{{ end }}
 {{- if or (empty $v.credentialsSecret) (empty $v.clients) (empty $v.etcd) (empty $v.upstreams) (empty $v.config.Regional.Backends) (empty $v.config.Regional.Clients) }}{{ fail "credentials, client and endpoint allowlists are required" }}{{ end }}
@@ -24,6 +36,7 @@ spec:
     metadata:
       labels: {app: {{ $name }}}
       annotations:
+        infershift.io/credentials-revision: {{ $v.credentialsRevision | quote }}
         checksum/config: {{ $v.config | toJson | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
@@ -88,6 +101,18 @@ metadata:
 spec:
   selector: {app: {{ $name }}}
   ports: [{name: https, port: 8443, targetPort: https}]
+{{- if $v.recovery }}
+---
+# Zero authorization must not prevent an authenticated operator from reading HOLD receipts.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name | trunc 54 | trimSuffix "-" }}-operator
+spec:
+  publishNotReadyAddresses: true
+  selector: {app: {{ $name }}}
+  ports: [{name: https, port: 8443, targetPort: https}]
+{{- end }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

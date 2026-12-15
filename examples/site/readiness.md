@@ -43,3 +43,24 @@ infershift-bridge --resolutions --endpoint "$ROUTER" --credentials "$OPERATOR" \
 网关按每批最多 48 张票据核销。操作端读取匹配的 HOLD，提交绑定路由、计划、零授权和水位的复核。路由器独立向网关查询 Closure。缺失证据、错误水位、仍在执行或未排空时均禁止核销。操作端每份文件最多处理 4096 个 ID，最多扫描 256 页。仅支持已终止请求的自动复核。未执行、仍在 STARTING 或无法关联的请求按原人工核验流程处理。
 
 检查网关 Active、Settled 和 Drained 以及路由器的 RECONCILED 记录。核销不会增加成功交付数，也不会重新开启配额。使用 `--status --db` 核对失败任务。回退时先摘除不兼容的目标，再停用探针配置，保留待处理证据及数据库。恢复流量仍需独立的有效授权。
+
+## 受管部署与回退
+
+使用 [recovery.yaml](../../deploy/router/recovery.yaml) 作为双池配置起点。先替换镜像、证书、目标、允许网段、模型和分词器摘要。默认仍关闭 Guarded。只在隔离验证过每个目标的健康协议并取得对应审批后启用。普通入口只使用就绪 Service。独立操作端地址后缀为 `-operator`，允许在零额度时读取未就绪副本上的 HOLD。证书须覆盖该地址，网络策略须包含操作端地址，服务端校验 OperatorURI。禁止将业务入口指向该 Service。
+
+为模型服务挂载[预热配置](generation.json)。将模型进程中已加载的 Runtime 传给下列包装器。升级前确认已安装的实际推理软件包版本和目录一致，启用缓存读回时要求引擎返回真实缓存用量。
+
+```python
+from pathlib import Path
+from infershift_runtime import BoundEngine
+from workers.site_warmup import GenerationWarmup
+from workers.lifecycle_asgi import LifecycleMiddleware
+
+probe = GenerationWarmup.from_file(Path("/etc/infershift/generation.json"))
+engine = BoundEngine(app, live, engine=probe.engine, warmup=probe)
+listener = LifecycleMiddleware(engine)
+```
+
+按[逐请求证据指南](lifecycle.md)部署 vLLM 调度器与事件汇总。分开部署 [gateway](../../deploy/bridge/gateway.yaml) 和 [resolutions](../../deploy/bridge/resolutions.yaml) 两个 Helm release。两个进程使用不同的 mTLS Secret、数据库和独立的身份。向二者挂载同一份只读、不可变的 release.v1 收据。各站点将示例镜像固定到已验证的摘要。先分发新旧信任链，再更新叶证书，增加各 release 的 credentialsRevision 触发受控重启。校验身份与待处理队列后才移除旧信任链。不要在原有 PVC 上切换角色或修改目的地址。
+
+受管刷新遇到局部故障时，只有已经完整验证且授权仍连续的路由可继续工作。保持健康池硬上限，隔离异常池。部分覆盖不能通过完整业务验收。证据过期、持续不达标或所有池不可用时停止放量，核对 HOLD、零授权与排空结果。回退前停止新授权，保存未决记录、数据库与签名页。先恢复兼容的消费端，再恢复旧配置。禁止用回退复活旧授权。

@@ -1,0 +1,5 @@
+# Dedicated release. The endpoint certificate must cover the operator service.
+resolutions: true
+endpoint: https://regional-router-operator.invalid:8443
+credentialsSecret: infershift-resolution-operator
+inboxClaim: infershift-releases

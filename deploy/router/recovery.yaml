@@ -1,0 +1,29 @@
+# Merge with site identity, verified model digests and allowlists before enabling Guarded.
+recovery: true
+config:
+  Regional:
+    PlanID: follow
+    ReadinessTimeoutMS: 500
+    Clients:
+      "spiffe://infershift/upstream":
+        Chat: true
+        Affinity: true
+        MaxPools: 2
+        TokenizerDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    Backends:
+      replica-a:
+        Chat: &chat
+          ServedModel: model-1
+          TemplateDigest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ContextTokens: 8192
+      replica-b:
+        URL: https://engine-b.invalid:8443
+        Cluster: region-c
+        Model: model-1
+        Stage: unified
+        Version: v1
+        Config: config-1
+        Pool: chat-c
+        Engine: vllm
+        Revision: 2
+        Chat: *chat
