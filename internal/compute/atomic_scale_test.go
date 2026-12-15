@@ -83,6 +83,29 @@ func runScale[T any](rows []T, width int, fn func(T) error) error {
 func TestAtomicDelivery2000(t *testing.T) { runAtomicDelivery(t, false, false) }
 func TestAtomicDelivery4096(t *testing.T) { runAtomicDelivery(t, true, false) }
 
+// Monitor uses whole Unix seconds. A queued ticker event can land in
+// the same second as the previous call and request an identical expiry.
+func nextRenewalDelay(now time.Time, until int64) time.Duration {
+	return max(0, time.Unix(until-authority.LeaseSec+1, 0).Sub(now))
+}
+
+func TestRenewalScheduleUsesNextLeaseSecond(t *testing.T) {
+	until := int64(100) + authority.LeaseSec
+	for _, tc := range []struct {
+		now   time.Time
+		delay time.Duration
+	}{
+		{time.Unix(100, 0), time.Second},
+		{time.Unix(100, 999999999), time.Nanosecond},
+		{time.Unix(101, 0), 0},
+		{time.Unix(until, 0), 0},
+	} {
+		if got := nextRenewalDelay(tc.now, until); got != tc.delay {
+			t.Fatalf("at %v got %v, want %v", tc.now, got, tc.delay)
+		}
+	}
+}
+
 // This shorter, separate probe lets the daily soak exercise the full
 // signed route set without skipping any part of the scale acceptance test.
 func TestRenewalProbe4096(t *testing.T) {
@@ -354,6 +377,11 @@ func runAtomicDelivery(t *testing.T, boundary, probe bool) {
 	previous := view.PermitUntil
 	renew := func() {
 		t.Helper()
+		delay := nextRenewalDelay(time.Now(), previous)
+		if delay > time.Second {
+			t.Fatal("unexpected future lease start", delay)
+		}
+		time.Sleep(delay)
 		start := time.Now()
 		watch, cancel := context.WithTimeout(ctx, 3500*time.Millisecond)
 		defer cancel()
