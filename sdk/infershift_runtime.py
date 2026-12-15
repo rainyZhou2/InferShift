@@ -2,6 +2,7 @@
 import asyncio
 from dataclasses import dataclass
 import hashlib
+from importlib import metadata
 import hmac
 import json
 import math
@@ -83,13 +84,21 @@ async def _reply(send, code, data=b"{}", headers=None):
 
 class BoundEngine:
     """Wrap a single-model ASGI application. live() must read the current ready instance."""
-    def __init__(self, app, live, slots=16, *, metrics_token=None, warmup=None):
+    def __init__(self, app, live, slots=16, *, metrics_token=None, warmup=None, engine=None):
         if type(slots) is not int or not 1 <= slots <= 1024:
             raise ValueError("invalid concurrency limit")
         self.app, self.live, self.slots = app, live, asyncio.Semaphore(slots)
         if metrics_token is not None and (type(metrics_token) is not bytes or
                                           not re.fullmatch(rb"[A-Za-z0-9_.~+/=-]{32,8192}", metrics_token)):
             raise ValueError("invalid read-only metrics token")
+        self.engine_headers = {}
+        if engine is not None:
+            if engine not in ("vllm", "sglang"):
+                raise ValueError("unsupported engine")
+            version = metadata.version(engine)
+            if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+-]{0,127}", version):
+                raise ValueError("invalid installed engine version")
+            self.engine_headers = {b"x-inference-engine": engine.encode(), b"x-engine-version": version.encode()}
         self.metrics_token = metrics_token
         if warmup is not None and not callable(warmup):
             raise ValueError("invalid warmup")
@@ -141,7 +150,7 @@ class BoundEngine:
             runtime = self.live()
             if not isinstance(runtime, Runtime):
                 return await _reply(send, 503)
-            headers = runtime.headers()
+            headers = runtime.headers() | self.engine_headers
             if self.warmup is not None and path != "/metrics":
                 if not self._warmed(runtime, scope):
                     return await _reply(send, 503)

@@ -9,6 +9,14 @@ from workers.telemetry import check
 
 
 class GenerationWarmup:
+    @classmethod
+    def from_file(cls, path, *, bearer=None, observe=None):
+        from workers.site import read
+        settings = read(path, 4096)
+        check(type(settings) is dict and set(settings) == {
+            "engine", "concurrency", "ttft_ms", "tpot_ms", "deadline_ms"})
+        return cls(**settings, bearer=bearer, observe=observe)
+
     def __init__(self, *, engine="vllm", ttft_ms=250, tpot_ms=50, deadline_ms=6000,
                  concurrency=4, bearer=None, observe=None):
         check(engine in ("vllm", "sglang"))

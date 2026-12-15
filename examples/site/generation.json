@@ -1,0 +1,7 @@
+{
+  "engine": "vllm",
+  "concurrency": 4,
+  "ttft_ms": 250,
+  "tpot_ms": 50,
+  "deadline_ms": 6000
+}

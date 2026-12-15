@@ -104,3 +104,22 @@ class RuntimeBinding(unittest.IsolatedAsyncioTestCase):
         self.wrapper = BoundEngine(swap, lambda:self.live)
         with self.assertRaises(ConnectionAbortedError):
             await self.dispatch("/v1/chat/completions")
+
+    async def test_configured_warmup_and_engine_identity(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        from workers.site_warmup import GenerationWarmup
+        with patch("importlib.metadata.version", return_value="0.11.1") as installed:
+            probe = GenerationWarmup.from_file(Path("examples/site/generation.json"))
+            self.assertEqual(probe.concurrency, 4)
+            self.wrapper = BoundEngine(self.wrapper.app, lambda: self.live, engine=probe.engine)
+            installed.assert_called_once_with("vllm")
+        result = await self.dispatch("/v1/chat/completions", self.query)
+        headers = dict(result[0]["headers"])
+        self.assertEqual(headers[b"x-inference-engine"], b"vllm")
+        self.assertEqual(headers[b"x-engine-version"], b"0.11.1")
+        self.headers.append((b"X-Engine-Version", b"0.11.1"))
+        self.assertEqual((await self.dispatch("/v1/chat/completions", self.query))[0]["status"], 503)
+        for engine in ("other", ""):
+            with self.assertRaises(ValueError):
+                BoundEngine(self.wrapper.app, lambda: self.live, engine=engine)
