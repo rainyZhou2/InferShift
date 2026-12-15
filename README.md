@@ -1,7 +1,7 @@
 <h1 align="center">InferShift</h1>
 <p align="center"><strong>Plan how much LLM inference traffic each site can take when another site fails.</strong></p>
 <p align="center">
-  <a href="deploy/control/Chart.yaml"><img src="https://img.shields.io/badge/release-v1.0.0--rc.7-007ec6?style=flat" alt="release v1.0.0-rc.7"></a>
+  <a href="deploy/control/Chart.yaml"><img src="https://img.shields.io/badge/release-v1.0.0--rc.8-007ec6?style=flat" alt="release v1.0.0-rc.8"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-007ec6?style=flat" alt="license Apache-2.0"></a>
   <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.25-00add8?style=flat" alt="Go 1.25"></a>
   <a href="#run-locally"><img src="https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat" alt="Python 3.11+"></a>
@@ -18,7 +18,7 @@ A site handling **100 requests per second** goes offline. Moving all 100 to the 
 
 InferShift uses observed capacity, cache reuse, retries and shared limits to propose a traffic split. In the bundled replay it assigns **29 requests/s to B, 40 to C and leaves 31 unassigned**. You can inspect the bottlenecks and the evidence behind that decision before authorizing any traffic.
 
-**Release candidate 1.0.0-rc.7** · The examples below run without a GPU, model weights or cluster credentials. The console uses synthetic telemetry. Production GPU throughput and failover times still require on-site validation.
+**Release candidate 1.0.0-rc.8** · The examples below run without a GPU, model weights or cluster credentials. The console uses synthetic telemetry. Production GPU throughput and failover times still require on-site validation.
 
 ![Inspecting Shanghai, running a Replay assessment for idc-a and exporting the decision evidence](docs/assets/console-walkthrough-en.gif)
 
@@ -170,6 +170,8 @@ The probe creates a fresh 4,096-route group every five minutes and checks three 
 </details>
 
 ## Connect real clusters
+
+See [managed failover and recovery](examples/site/readiness.md), [vLLM lifecycle evidence](examples/site/lifecycle.md) and [continuous capacity validation](examples/site/profiles.md). Calibration results stay advisory.
 
 Start with read-only observation. The [sample site](examples/fleet/b.json) contains reserved addresses. This command renders Kubernetes objects locally without applying them.
 

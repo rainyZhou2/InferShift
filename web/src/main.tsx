@@ -406,7 +406,7 @@ function App() {
           </button>
           <div className="version">
             <i />
-            InferShift <span>v1.0.0-rc.7</span>
+            InferShift <span>v1.0.0-rc.8</span>
           </div>
         </div>
       </aside>

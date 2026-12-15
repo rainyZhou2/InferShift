@@ -1,4 +1,4 @@
-image: registry.example.test/infershift:1.0.0-rc.7
+image: registry.example.test/infershift:1.0.0-rc.8
 modes: [gateway]
 credentialsPrefix: shift-west
 config:

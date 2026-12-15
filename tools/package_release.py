@@ -52,19 +52,26 @@ def source_files() -> list[Path]:
     return sorted(files)
 
 
-def verify_image(path: Path, tag: str) -> None:
+def verify_image(path: Path, tag: str, arch: str = "arm64", role: str = "control") -> None:
+    required = {
+        "control": {"console/index.html", "agent", "infershift", "router", "scale"},
+        "bridge": {"opt/infershift/workers/"+name+".py" for name in
+                   ("bridge", "reviews", "recovery_readback", "lifecycle", "outbox", "drain", "sources")},
+        "site": {"opt/infershift/workers/"+name+".py" for name in
+                 ("site", "site_events", "site_metrics", "site_transport", "site_mig", "sources")},
+    }
     with tarfile.open(path) as archive:
         manifest = json.load(archive.extractfile("manifest.json"))
         if len(manifest) != 1 or tag not in manifest[0]["RepoTags"]:
             raise ValueError("unexpected image tag")
         platforms = json.load(archive.extractfile(manifest[0]["Config"]))
-        if (platforms["os"], platforms["architecture"]) != ("linux", "arm64"):
-            raise ValueError("expected Linux arm64 image")
+        if (platforms["os"], platforms["architecture"]) != ("linux", arch):
+            raise ValueError(f"expected Linux {arch} image")
         names = set()
         for layer in manifest[0]["Layers"]:
             with tarfile.open(fileobj=archive.extractfile(layer)) as data:
-                names.update(data.getnames())
-        if not {"console/index.html", "agent", "infershift", "router", "scale"} <= names:
+                names.update(m.name.removeprefix("./") for m in data if m.isfile() and m.size > 0)
+        if not required[role] <= names:
             raise ValueError("incomplete container image")
         if any("infershift-lab" in name for name in names):
             raise ValueError("unexpected lab executable")
@@ -93,15 +100,25 @@ def pack(path: Path, files: dict[str, Path], extra: dict[str, str]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--arch", choices=("arm64", "amd64"), default="arm64")
+    parser.add_argument("--bridge-tag")
+    parser.add_argument("--site-tag")
     args = parser.parse_args()
+    if bool(args.bridge_tag) != bool(args.site_tag):
+        parser.error("provide both worker images")
     version = json.loads((ROOT / "web/package.json").read_text())["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", version):
         parser.error("invalid version")
     stem = f"InferShift-{version}"
-    image = DIST / f"{stem}-linux-arm64.tar"
-    verify_image(image, args.tag)
+    image = DIST / f"{stem}-linux-{args.arch}.tar"
+    verify_image(image, args.tag, args.arch)
     release = [image] + [DIST / f"{chart}-{version}.tgz"
                          for chart in ("infershift", "infershift-agent", "infershift-router", "infershift-bridge", "infershift-site")]
+    if args.bridge_tag:
+        for role, tag in (("bridge", args.bridge_tag), ("site", args.site_tag)):
+            component = DIST / f"{stem}-{role}-linux-{args.arch}.tar"
+            verify_image(component, tag, args.arch, role)
+            release.append(component)
     bridge = DIST / f"{stem}-bridge.pyz"
     entry = "from workers.bridge import main\nraise SystemExit(main())\n"
     pack(bridge, {f"workers/{path.name}": path for path in (ROOT / "workers").glob("*.py")
@@ -148,7 +165,7 @@ def main() -> None:
         for entry in ("Start.command", "bin/infershift-lab"):
             if not archive.getinfo("InferShift-Lab/" + entry).external_attr >> 16 & 0o111:
                 raise ValueError(f"missing executable permission {entry}")
-    linux = DIST / f"{stem}-linux-arm64.zip"
+    linux = DIST / f"{stem}-linux-{args.arch}.zip"
     contents = {p.name: p for p in release}
     contents.update({str(p.relative_to(ROOT)): p for p in files})
     manifest = "".join(f"{digest(p)}  {name}\n" for name, p in sorted(contents.items()))

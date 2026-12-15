@@ -1,4 +1,4 @@
-image: registry.invalid/infershift:1.0.0-rc.7
+image: registry.invalid/infershift:1.0.0-rc.8
 replicas: 3
 oidc:
   enabled: false

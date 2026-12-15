@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InferShift organization, drill series and read-only partition reviews
-  version: 1.0.0-rc.7
+  version: 1.0.0-rc.8
   description: Strict JSON. Writes require a unique key equal to RequestID. Catalog changes never authorize traffic.
 security:
   - mtls: []

@@ -1,4 +1,4 @@
-image: registry.invalid/infershift-site:1.0.0-rc.7
+image: registry.invalid/infershift-site:1.0.0-rc.8
 configMap: site-config
 credentialsSecret: site-read
 nodesClaim: site-nodes

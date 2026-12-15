@@ -1,7 +1,7 @@
 <h1 align="center">InferShift</h1>
 <p align="center"><strong>大模型推理服务发生故障时，算清每个机房还能接多少流量。</strong></p>
 <p align="center">
-  <a href="../deploy/control/Chart.yaml"><img src="https://img.shields.io/badge/release-v1.0.0--rc.7-007ec6?style=flat" alt="release v1.0.0-rc.7"></a>
+  <a href="../deploy/control/Chart.yaml"><img src="https://img.shields.io/badge/release-v1.0.0--rc.8-007ec6?style=flat" alt="release v1.0.0-rc.8"></a>
   <a href="../LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-007ec6?style=flat" alt="license Apache-2.0"></a>
   <a href="../go.mod"><img src="https://img.shields.io/badge/Go-1.25-00add8?style=flat" alt="Go 1.25"></a>
   <a href="#本地运行"><img src="https://img.shields.io/badge/Python-3.11%2B-3776ab?style=flat" alt="Python 3.11+"></a>
@@ -18,7 +18,7 @@
 
 InferShift 根据实测容量、缓存复用、重试开销和共享资源上限，给出分流建议。在仓库自带的回放中，**B 每秒承接 29 个请求，C 承接 40 个，剩余 31 个暂不分配**。运维人员可以先检查瓶颈和计算依据，再决定是否批准切流。
 
-**当前版本为 1.0.0-rc.7 候选版。** 本地示例无需 GPU、模型权重或集群凭证。控制台演练使用合成数据，真实 GPU 吞吐和故障恢复时间仍需现场验证。
+**当前版本为 1.0.0-rc.8 候选版。** 本地示例无需 GPU、模型权重或集群凭证。控制台演练使用合成数据，真实 GPU 吞吐和故障恢复时间仍需现场验证。
 
 ![查看上海站点，针对 idc-a 发起 Replay 容量评估，并导出决策证据](assets/console-walkthrough.gif)
 
@@ -170,6 +170,8 @@ echo "$run_dir"
 </details>
 
 ## 接入真实集群
+
+受管路由的故障隔离、回切和独立核销部署见[接入指南](../examples/site/readiness.md)。[逐请求采集](../examples/site/lifecycle.md)仅支持已验证契约的统一推理引擎。[容量持续校准](../examples/site/profiles.md)不会自动放量。
 
 先做只读观测。[站点示例](../examples/fleet/b.json)使用保留地址。下面的命令只在本地渲染 Kubernetes 对象，不会向集群提交变更。
 

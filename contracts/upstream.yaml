@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InferShift managed upstream
-  version: 1.0.0-rc.7
+  version: 1.0.0-rc.8
 security:
   - mtls: []
   - mtls: []

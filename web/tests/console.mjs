@@ -48,7 +48,7 @@ try {
   const capture = async (name) => {
     if (process.argv.includes("--screenshots"))
       await page.screenshot({
-        path: root + "dist/console-1.0.0-rc.7-" + name + ".png",
+        path: root + "dist/console-1.0.0-rc.8-" + name + ".png",
         animations: "disabled",
       });
   };

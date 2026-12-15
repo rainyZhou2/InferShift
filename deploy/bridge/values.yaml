@@ -1,4 +1,4 @@
-image: registry.invalid/infershift-bridge:1.0.0-rc.7
+image: registry.invalid/infershift-bridge:1.0.0-rc.8
 endpoint: https://management.invalid:8443
 port: 8443
 gateway: false

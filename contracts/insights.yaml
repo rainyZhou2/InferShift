@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: InferShift offline experiments and scoped telemetry
-  version: 1.0.0-rc.7
+  version: 1.0.0-rc.8
   description: Authenticated reads require operator, sre, automation or auditor. Writes use strict JSON with safe unsigned integers and explicit required fields. Omit unused optional fields.
 security:
   - mtls: []

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Regional path and settlement proofs
-  version: 1.0.0-rc.7
+  version: 1.0.0-rc.8
 security:
   - mtls: []
 paths:
