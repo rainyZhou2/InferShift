@@ -13,7 +13,35 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify(folder, now, require_blob_gc=False, require_renewal=False):
+def resource_trends(samples, interval):
+    """Compare hourly low-water marks so short-lived allocation bursts do not trigger an alert."""
+    width = 3600 // interval
+    hours = len(samples) // width
+    if hours < 3:
+        return dict(state="insufficient", hours=hours)
+    growth, missing = {}, []
+    for service in ("api", "planner"):
+        for metric, threshold in (("heap_bytes", 32 << 20), ("goroutines", 64)):
+            name = service + "." + metric
+            floors = []
+            for hour in range(hours):
+                block = samples[hour*width:(hour+1)*width]
+                values = [(s.get(service) or {}).get("infershift_runtime_" + metric) for s in block]
+                valid = [v for v in values if type(v) in (float, int) and math.isfinite(v) and v >= 0]
+                if len(valid) * 10 < width * 9:
+                    missing.append(name)
+                    floors.clear()
+                    continue
+                floors.append(min(valid))
+                if len(floors) >= 3 and floors[-3] < floors[-2] < floors[-1]:
+                    delta = floors[-1] - floors[-3]
+                    if delta >= threshold:
+                        growth[name] = max(delta, growth.get(name, 0))
+    state = "investigate" if growth else "incomplete" if missing else "stable"
+    return dict(state=state, hours=hours, growth=growth, incomplete=sorted(set(missing)))
+
+
+def verify(folder, now, require_blob_gc=False, require_renewal=False, require_follow=False):
     status = json.loads((folder / "status.json").read_text())
     # Infer the probe profile from the frozen run, independently of the
     # journal. An explicit profile also works on exported records.
@@ -52,6 +80,8 @@ def verify(folder, now, require_blob_gc=False, require_renewal=False):
         require(json.loads(lines.pop()) == {k: v for k, v in status.items() if k != "updatedAt"},
                 "final summary mismatch")
     times, visible = [], []
+    samples_by_window = []
+    follow = require_follow or "probeFollowCompletions" in status
     previous = 0
     sweeps, removed, last_gc = 0, 0, 0
     renewal_checks, worst = 0, 0
@@ -59,6 +89,10 @@ def verify(folder, now, require_blob_gc=False, require_renewal=False):
         row = json.loads(line)
         offset = i * interval
         reviews = min(offset, duration - 1) // 300 + 1
+        samples_by_window.append(row.get("runtime") or {})
+        if follow or row.get("followCompletions") is not None:
+            require(follow and row.get("followCompletions") == 3*reviews,
+                    f"missing managed failover at window {i+1}")
         require(row["window"] == i+1 and row["reports"] == (i+1)*100
                 and row["probeChecks"] == row["hotChecks"] == reviews
                 and 0 < row["visibleMS"] <= 10000 and previous < row["elapsed"]
@@ -109,6 +143,11 @@ def verify(folder, now, require_blob_gc=False, require_renewal=False):
             and status["hotP95MS"] <= 10000 and status["hotP99MS"] <= 20000,
             "incomplete probe coverage or hot-set latency violation")
     gc = {k: status[k] for k in ("blobGCChecks", "blobGCSweeps")} if status.get("blobGCEnabled") else {}
+    if follow:
+        require(status.get("probeFollowCompletions") == 3*reviews, "managed failover summary mismatch")
+        gc.update(followCompletions=3*reviews)
+    if any(samples_by_window):
+        gc["resources"] = resource_trends(samples_by_window, interval)
     if status.get("renewalEnabled"):
         require(status["renewalChecks"] == renewal_checks and status["renewalWorstNS"] == worst
                 and (not finished or renewal_checks == reviews), "renewal summary mismatch")
@@ -123,9 +162,14 @@ def main():
     parser.add_argument("folder", type=Path, help="directory containing status.json and result.log")
     parser.add_argument("--require-blob-gc", action="store_true", help="require RC7 collection evidence even without a manifest")
     parser.add_argument("--require-renewal", action="store_true", help="require 4096-route renewal checks")
+    parser.add_argument("--require-follow", action="store_true", help="require managed outage, renewal and recovery")
+    parser.add_argument("--require-resources", action="store_true", help="require stable API and planner memory and goroutine trends")
     args = parser.parse_args()
     try:
-        result = verify(args.folder, time.time(), args.require_blob_gc, args.require_renewal)
+        result = verify(args.folder, time.time(), args.require_blob_gc, args.require_renewal, args.require_follow)
+        if args.require_resources and result["state"] == "passed":
+            require(result.get("resources", {}).get("state") == "stable",
+                    f"resource review required: {result.get('resources')}")
     except (KeyError, ValueError, TypeError, OSError) as exc:
         print(f"Unverified: {exc}", file=sys.stderr)
         return 1

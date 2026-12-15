@@ -12,4 +12,5 @@ check_suite() {
 }
 check_suite control 8s '^TestAtomic(AllOrNone|Lifecycle|RenewNeedsReadback|WideGroup|StaleShare|ShareChangeFreezesActiveGroup|ProofAndIntentDrift)$' 7
 check_suite application 3s '^TestAtomicManagedDelivery$' 1
+test "$(printf '%s\n' "$results" | grep -c 'managed-follow-completions 3$')" = 1
 check_suite edge 5s '^TestAtomicTLSChain$' 1

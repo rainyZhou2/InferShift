@@ -162,10 +162,12 @@ echo "$run_dir"
 .venv/bin/python -B tests/soak_local.py --etcd "$(command -v etcd)" \
   --probe "$PWD/tests/soak_probe.sh" --renewal --status "$run_dir/status.json" \
   > "$run_dir/result.log"
-.venv/bin/python tools/verify_soak.py --require-blob-gc --require-renewal "$run_dir"
+.venv/bin/python tools/verify_soak.py --require-blob-gc --require-renewal --require-follow --require-resources "$run_dir"
 ```
 
 The probe creates a fresh 4,096-route group every five minutes and checks three renewals. A full pass requires exit code 0 and `dayPassed: true`. This measures the control plane over a day. Each group is short-lived.
+
+Each probe also checks delivery during an outage, after renewal and after recovery with CPU fixtures. The resource check requires at least 90% of samples per complete hour for both API and planner. It flags three increasing hourly minima spanning at least 32 MiB of heap growth or 64 additional goroutines. Investigate flagged trends before accepting a run.
 
 </details>
 

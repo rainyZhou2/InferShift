@@ -162,10 +162,12 @@ echo "$run_dir"
 .venv/bin/python -B tests/soak_local.py --etcd "$(command -v etcd)" \
   --probe "$PWD/tests/soak_probe.sh" --renewal --status "$run_dir/status.json" \
   > "$run_dir/result.log"
-.venv/bin/python tools/verify_soak.py --require-blob-gc --require-renewal "$run_dir"
+.venv/bin/python tools/verify_soak.py --require-blob-gc --require-renewal --require-follow --require-resources "$run_dir"
 ```
 
 探针每 5 分钟新建一个 4,096 路由的授权组，连续验证 3 次续租。只有核验命令退出码为 0 且状态文件中 `dayPassed: true`，才能确认全天通过。这项测试覆盖控制面连续运行，单个授权组只在探针执行期间存在。
+
+每轮还使用 CPU 夹具验证故障期间、续租后和恢复后的请求交付。API 和规划器每个完整小时需采集至少 90% 的资源样本。若连续三个小时的最低值逐小时上涨，且堆内存累计增长至少 32 MiB 或 goroutine 增加至少 64 个，需先排查再验收。
 
 </details>
 

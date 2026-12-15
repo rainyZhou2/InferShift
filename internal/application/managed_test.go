@@ -37,6 +37,7 @@ func TestFollowRealInventoryUntilFirstResponse(t *testing.T) {
 func TestAtomicManagedDelivery(t *testing.T) {
 	local := http.HandlerFunc(inventoryEngine)
 	exerciseManagedFollow(t, [2]http.Handler{local, local})
+	t.Log("managed-follow-completions 3")
 }
 
 func inventoryEngine(w http.ResponseWriter, r *http.Request) {

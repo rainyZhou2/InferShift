@@ -437,6 +437,7 @@ class Control(fixture.Integration):
             if external.samefile(Path(__file__).with_name("soak_probe.sh")):
                 status["probeCPUGenerations"] = status["probeChecks"] * 3
                 status["probeManagedFixtureCompletions"] = status["probeChecks"] * 2
+                status["probeFollowCompletions"] = status["probeChecks"] * 3
 
 
 def disk_check(root, status):
@@ -519,6 +520,7 @@ def run(options, status, stopped):
                 print(json.dumps(dict(window=status["windows"], at=status["lastHeartbeatAt"],
                                       elapsed=status["elapsedSec"], visibleMS=latencies[-1],
                                       heartbeatMS=status["heartbeatMS"], runtime=status["runtimeAfter"],
+                                      followCompletions=status.get("probeFollowCompletions"),
                                       reports=status["reports"], probeChecks=status["probeChecks"],
                                       hotChecks=status["hotChecks"], blobGCSweeps=status["blobGCSweeps"],
                                       blobGCStaged=status["blobGCStaged"], blobGCChecks=status["blobGCChecks"],

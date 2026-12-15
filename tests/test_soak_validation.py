@@ -27,6 +27,38 @@ class SoakEvidence(unittest.TestCase):
         (self.root / "result.log").write_text("".join(json.dumps(v)+"\n" for v in self.rows))
         return verify(self.root, now)
 
+    def test_follow_coverage_is_independent_of_initial_delivery(self):
+        self.read()
+        with self.assertRaises(ValueError):
+            verify(self.root, 1035, require_follow=True)
+        self.status["probeFollowCompletions"] = 3
+        for row in self.rows:
+            row["followCompletions"] = 3
+        self.assertEqual(self.read()["followCompletions"], 3)
+        self.rows[0]["followCompletions"] = 0
+        with self.assertRaises(ValueError):
+            self.read()
+
+    def test_sustained_growth_excludes_spikes_missing_and_incomplete_hours(self):
+        from tools.verify_soak import resource_trends
+
+        rows = []
+        for i in range(360):
+            sample = {"infershift_runtime_heap_bytes": (8 + 24*(i//120)) << 20,
+                      "infershift_runtime_goroutines": 50 if i % 2 else 250}
+            rows.append({"api": sample, "planner": dict(sample)})
+        self.assertEqual(resource_trends(rows[:-1], 30)["state"], "insufficient")
+        result = resource_trends(rows, 30)
+        self.assertEqual(result["state"], "investigate")
+        self.assertEqual(sorted(result["growth"]), ["api.heap_bytes", "planner.heap_bytes"])
+        for row in rows[120:240]:
+            row["api"] = None
+            row["planner"]["infershift_runtime_heap_bytes"] = 8 << 20
+        self.assertEqual(resource_trends(rows, 30)["state"], "incomplete")
+        for row in rows:
+            row["api"] = row["planner"]
+        self.assertEqual(resource_trends(rows, 30)["state"], "stable")
+
     def test_renewal_profile_requires_exact_deadlines_and_readback(self):
         (self.root / "SHA256SUMS").write_text("digest  bin/compute.test\n")
         with self.assertRaises(ValueError):
