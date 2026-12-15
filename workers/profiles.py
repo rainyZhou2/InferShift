@@ -12,7 +12,8 @@ from workers.telemetry import check, number, percentile
 
 LATENCIES = ("ttftMs", "tpotMs", "terminalMs")
 AXES = ("key", "maxBatch", "maxInFlight", "inputTokens", "outputTokens", "sharedPrefixTokens")
-DEPLOYMENT = ("source", "model", "version", "engine", "hardwareDigest", "configDigest", "runtime", "maxBatch")
+DEPLOYMENT = ("source", "model", "version", "engine", "hardwareDigest", "configDigest", "runtime",
+              "maxBatch", "requireEngineIdentity")
 
 
 def _digest(value):
@@ -20,7 +21,7 @@ def _digest(value):
 
 
 def _axes(profile):
-    return tuple(profile.get(k, 0) for k in AXES)
+    return tuple(profile.get(k, 0) for k in AXES) + (tuple(map(tuple, profile.get("workload", []))),)
 
 
 def _catalog(data, as_of):
@@ -96,11 +97,15 @@ class Incident:
 
     @classmethod
     def read(cls, report):
-        m = report["measurement"]
+        run = report["run"]
         # A lower offered rate may have worse tail latency than the last successful step.
         passed = [_p99(s["requests"]) for s in report["steps"] if s["passed"]]
+        if not passed:
+            # A fully measured first-step SLO failure counts against an independent prediction.
+            passed.append(_p99(report["steps"][0]["requests"]))
         tails = [max(row[k] for row in passed) for k in LATENCIES]
-        return cls(report["start"], report["end"], m["Incident"], m["Holdout"], m["ActualRPS"], *tails)
+        rate = report.get("measurement", {}).get("ActualRPS", 0)
+        return cls(report["start"], report["end"], run["incident"], run["holdout"], rate, *tails)
 
 
 def _window(rows):
@@ -118,8 +123,9 @@ def _errors(predictions, holdout):
                              medianAbs=median(absolute), p95Abs=absolute[(95*len(absolute)-1)//100],
                              maxAbs=absolute[-1])
         if field == "rps":
+            ratios = [estimate / v.rps for v in holdout if v.rps]
             result[field].update(overestimates=sum(r > 0 for r in residuals),
-                                 medianRateRatio=median(estimate / v.rps for v in holdout))
+                                 medianRateRatio=median(ratios) if ratios else None)
     return result
 
 

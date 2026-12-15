@@ -16,7 +16,7 @@ LIMITS = dict(seconds=3600, maxInFlight=128, deadlineMs=60000, ttftMs=60000, tpo
               predictedMs=60000, predictedTPOT=60000, predictedRPS=10000000)
 # Keep accepting historical overflow reports. No client error can establish capacity.
 REQUEST_ERRORS = {"overflow", "transport", "deadline", "inflight-limit", "schedule-lag",
-                  "dispatch-timeout", "invalid-stream", "usage-mismatch"}
+                  "dispatch-timeout", "invalid-stream", "usage-mismatch", "turn-overlap", "deployment-changed"}
 
 
 class Rejected(ValueError):
@@ -37,7 +37,10 @@ def validate_profile(p):
     runtime_headers(p)
     if "maxBatch" in p:
         check(number(p["maxBatch"]) and 0 < p["maxBatch"] <= 20000)
-    check(set(p) - {"runtime", "maxBatch"} == set(LIMITS) | {"key", "source", "model", "engine", "version", "steps",
+    if "requireEngineIdentity" in p:
+        check(p["requireEngineIdentity"] is True and "runtime" in p)
+    optional = {"runtime", "maxBatch", "workload", "requireEngineIdentity"}
+    check(set(p) - optional == set(LIMITS) | {"key", "source", "model", "engine", "version", "steps",
                                    "hardwareDigest", "configDigest", "sharedPrefixTokens"})
     check(ID.fullmatch(p["key"]) and ID.fullmatch(p["source"]))
     check(p["engine"] in ("vllm", "sglang"))
@@ -51,7 +54,23 @@ def validate_profile(p):
     check(1 <= len(steps) <= 32 and all(number(n) and 1 <= n <= 5000 for n in steps))
     check(p["seconds"] <= 180 or len(steps) == 1)
     check(steps == sorted(set(steps)) and sum(steps)*p["seconds"] <= 20000)
+    if "workload" in p:
+        sessions = p["workload"]
+        check(type(sessions) is list and 1 <= len(sessions) <= 64)
+        for turns in sessions:
+            check(type(turns) is list and 1 <= len(turns) <= 64)
+            check(all(number(n) and n > 0 for n in turns) and turns[0] >= p["sharedPrefixTokens"])
+            check(all(b > a + p["outputTokens"] for a, b in zip(turns, turns[1:])))
+        cycle = sum(map(len, sessions))
+        check(cycle <= 64 and max(t[-1] for t in sessions) == p["inputTokens"])
+        check(all(rate*p["seconds"] % cycle == 0 for rate in steps))
     return p
+
+
+def workload(p):
+    """One complete scheduling cycle of (input tokens, turn index, needs continuation)."""
+    return [(size, i, i+1 < len(turns)) for turns in p.get("workload", [[p["inputTokens"]]])
+            for i, size in enumerate(turns)]
 
 
 def prompt(profile, seed, index):
@@ -70,11 +89,12 @@ def _fragment_offset(choice, tokens):
     return offsets[0]
 
 
-def measure(stream, profile, elapsed_us):
-    """Measure only complete visible streams. Never retain response text or token identifiers."""
+def measure(stream, profile, elapsed_us, continuation=None):
+    """Return only metrics. Pass verified output IDs in memory to the next turn if requested."""
     first, last, count, total, identity = None, None, 0, 0, None
     buffered, pending = 0, None
     finished, metered = False, False
+    cached, generated = None, []
     for _ in range(20000):
         raw = stream.readline(262145)
         total += len(raw)
@@ -92,6 +112,11 @@ def measure(stream, profile, elapsed_us):
                           terminalMs=math.ceil(at / 1000))
             if buffered:
                 result["bufferedTokens"] = buffered
+            if cached is not None:
+                result["cachedTokens"] = cached
+            if continuation is not None:
+                check(len(generated) == profile["outputTokens"])
+                continuation.extend(generated)
             return result
         frame = load(data)
         check("error" not in frame and frame["model"] == profile["model"])
@@ -106,6 +131,10 @@ def measure(stream, profile, elapsed_us):
             tokens = (choice.get("logprobs") or {}).get("tokens")
             if choice["text"] or tokens:
                 check(type(tokens) is list and tokens and all(type(t) is str and t for t in tokens))
+                if continuation is not None:
+                    ids = choice.get("token_ids")
+                    check(type(ids) is list and len(ids) == len(tokens) and all(number(n) and n < 2**31 for n in ids))
+                    generated.extend(ids)
             if choice["text"]:
                 if pending is not None:
                     offset, prefix = pending
@@ -135,6 +164,11 @@ def measure(stream, profile, elapsed_us):
             check(finished and not metered and pending is None)
             details = usage.get("completion_tokens_details")
             check(details is None or type(details) is dict)
+            prompt_details = usage.get("prompt_tokens_details")
+            check(prompt_details is None or type(prompt_details) is dict)
+            cached = (prompt_details or {}).get("cached_tokens")
+            if cached is not None and not (number(cached) and cached <= profile["inputTokens"]):
+                raise UsageMismatch()
             if (not number(usage.get("prompt_tokens")) or usage["prompt_tokens"] != profile["inputTokens"]
                     or not number(usage.get("completion_tokens"))
                     or usage["completion_tokens"] != count + buffered or count + buffered != profile["outputTokens"]
@@ -149,19 +183,23 @@ def report(run, start, end, points, source):
     check(source in ("ISOLATED", "CPU_FIXTURE") and number(start) and number(end) and 0 < start < end)
     check(0 < len(points) <= len(p["steps"]))
     steps, qualified, invalid = [], None, False
+    cycle = workload(p)
     for rate, rows in zip(p["steps"], points):
         check(rows and len(rows) <= rate*p["seconds"])
         ok = 0
-        for row in rows:
+        for i, row in enumerate(rows):
             if "error" in row:
                 check(set(row) == {"error"} and row["error"] in REQUEST_ERRORS)
                 invalid = True
                 continue
-            check(set(row) - {"bufferedTokens"} == {"ttftMs", "tpotMs", "terminalMs"})
+            check(set(row) - {"bufferedTokens", "cachedTokens"} == {"ttftMs", "tpotMs", "terminalMs"})
+            if "cachedTokens" in row:
+                check(number(row["cachedTokens"]) and row["cachedTokens"] <= cycle[i % len(cycle)][0])
             if "bufferedTokens" in row:
                 check(p["engine"] == "vllm" and number(row["bufferedTokens"])
                       and 0 < row["bufferedTokens"] <= p["outputTokens"] - 2)
-            check(all(number(n) and n > 0 for n in row.values()) and row["terminalMs"] >= row["ttftMs"])
+            check(all(number(row[k]) and row[k] > 0 for k in ("ttftMs", "tpotMs", "terminalMs"))
+                  and row["terminalMs"] >= row["ttftMs"])
             ok += (row["ttftMs"] <= p["ttftMs"] and row["tpotMs"] <= p["tpotMs"]
                    and row["terminalMs"] <= p["deadlineMs"])
         passed = ok == rate*p["seconds"]
@@ -191,7 +229,7 @@ def generation_payload(p, tokens):
                        stream=True, stream_options={"include_usage": True}, logprobs=1, ignore_eos=True, **extra))
 
 
-def _one(p, uri, context, headers, tokens, scheduled):
+def _one(p, uri, context, headers, tokens, scheduled, continuation=None):
     raw = generation_payload(p, tokens)
     sent = time.monotonic()
     timeout = p["deadlineMs"] / 1000-(sent-scheduled)
@@ -199,10 +237,15 @@ def _one(p, uri, context, headers, tokens, scheduled):
         return dict(error="dispatch-timeout")
     try:
         with request(uri, context, headers, "/v1/completions", timeout, raw) as response:
-            confirm_runtime(p, response)
+            if p.get("requireEngineIdentity"):
+                expected = {**runtime_headers(p), "X-Inference-Engine": p["engine"], "X-Engine-Version": p["version"]}
+                if any(response.headers.get_all(k) != [v] for k, v in expected.items()):
+                    return dict(error="deployment-changed")
+            else:
+                confirm_runtime(p, response)
             check(response.headers.get_content_type() == "text/event-stream")
             try:
-                value = measure(response, p, lambda:int((time.monotonic()-sent)*1000000))
+                value = measure(response, p, lambda:int((time.monotonic()-sent)*1000000), continuation)
             except UsageMismatch:
                 return dict(error="usage-mismatch")
             except (KeyError, IndexError, TypeError, ValueError, AttributeError, RecursionError):
@@ -216,6 +259,8 @@ def _one(p, uri, context, headers, tokens, scheduled):
 
 def _step(p, rate, seed, offset, send):
     rows, pending = [], {}
+    cycle = workload(p)
+    previous, generated = [], None
     with ThreadPoolExecutor(max_workers=p["maxInFlight"]) as pool:
         start = time.monotonic()
         for i in range(rate*p["seconds"]):
@@ -236,9 +281,17 @@ def _step(p, rate, seed, offset, send):
             if time.monotonic()-at > 1 / rate:
                 rows.append(dict(error="schedule-lag"))
                 break
-            tokens = prompt(p, seed, offset + i)
+            size, turn, continues = cycle[i % len(cycle)]
+            if turn and i-1 in pending:
+                rows.append(dict(error="turn-overlap"))
+                break
+            request_profile = dict(p, inputTokens=size)
+            tokens = prompt(request_profile, seed, offset + i)
+            if turn:
+                tokens[:len(previous)+len(generated)] = previous + generated
+            previous, generated = tokens, [] if continues else None
             rows.append(None)
-            pending[i] = pool.submit(_one, p, *send, tokens, at)
+            pending[i] = pool.submit(_one, request_profile, *send, tokens, at, generated)
         for index, future in pending.items():
             rows[index] = future.result()
     if not any("error" in row for row in rows):
@@ -264,7 +317,7 @@ def live(run, endpoint, credentials):
     return report(run, started, math.ceil(time.time()), points, "ISOLATED")
 
 
-def verified_reports(reports):
+def verified_reports(reports, *, include_slo_failures=False):
     """Check a serial isolated campaign, including every attempted load step."""
     check(1 <= len(reports) <= 1024)
     incidents, seeds = set(), set()
@@ -274,7 +327,7 @@ def verified_reports(reports):
         run = value["run"]
         if value["origin"] != "ISOLATED":
             raise Rejected("non-isolated")
-        if value["status"] != "OBSERVED":
+        if value["status"] != "OBSERVED" and not include_slo_failures:
             raise Rejected("incomplete-ramp")
         if run["seed"] in seeds or run["incident"] in incidents:
             raise Rejected("duplicate-incident")
@@ -284,6 +337,10 @@ def verified_reports(reports):
         rebuilt = report(run, value["start"], value["end"], points, "ISOLATED")
         # JSON boolean and numeric fields must not compare equal via Python's True == 1.
         check(encode(value) == encode(rebuilt))
+        if any(r.get("error") == "deployment-changed" for rows in points for r in rows):
+            raise Rejected("deployment-changed")
+        if any("error" in r for rows in points for r in rows):
+            raise Rejected("incomplete-ramp")
         seconds = run["profile"]["seconds"]
         gaps = run["profile"]["outputTokens"] - 1
         # TPOT is rounded up. Even its lower endpoint must fit before the terminal frame.

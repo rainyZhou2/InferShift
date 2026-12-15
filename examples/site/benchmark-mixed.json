@@ -1,0 +1,20 @@
+{
+  "incident": "isolated-mix-001", "seed": 421, "holdout": false,
+  "profile": {
+    "key": "engine-a", "source": "site-a", "model": "chat", "engine": "vllm", "version": "0.11.1",
+    "hardwareDigest": "sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+    "configDigest": "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
+    "runtime": {
+      "version": "model-v3", "revision": 7,
+      "tokenizerDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "templateDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "requireEngineIdentity": true,
+    "steps": [1, 2], "seconds": 8, "maxInFlight": 8, "maxBatch": 4,
+    "deadlineMs": 6000, "ttftMs": 250, "tpotMs": 50,
+    "inputTokens": 8192, "outputTokens": 8, "sharedPrefixTokens": 64,
+    "workload": [[128, 512], [256], [8192]],
+    "vocabStart": 2000, "vocabSize": 1000,
+    "predictedMs": 100, "predictedTPOT": 20, "predictedRPS": 2
+  }
+}

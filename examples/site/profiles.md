@@ -68,3 +68,50 @@ python3 -B -m workers.site_benchmark lookup \
 - `offlineMargin` 沿用 95% 单侧误差估计。`maxRPS` 取原预测扣除此误差和最小训练实测值的较低者。再扣除原有 `errorRPS`，向下取各次试验都通过的最大档位，得到 `safeRPS`。若无这样的档位，返回 `no-tested-rate`。时延取原基线、最差训练值、拟合值加留出最大绝对误差的最大值，不得超过同项 SLO。
 - `baselineError` 和 `fittedError` 比较原预测与拟合值，`candidate.updates[].holdoutError` 复核最终候选。符号按预测减实测，速率正偏差意味着高估。留出数据参与候选筛选与时延收紧，最终候选的部署质量仍需在另一组独立事故上验证。
 - 候选的 `until` 取目录有效期与最早试验开始时间加 `maxAgeSec` 的较早值，到期立即失效。出现漂移、配置变化或证据过期时停止使用这份报告，保留原始证据，重新冻结目录和测量窗口。工具不会续期、扩大有效域或下发路由。
+
+## 混合负载和多轮请求
+
+[混合压测配置](benchmark-mixed.json)在一档内反复执行三段会话。第一段包含 128 和 512 Token 两轮，随后各发一条 256 和 8192 Token 的独立请求。每个内层数组指定同一会话各轮的输入总长度，`inputTokens` 是所有轮次的最大值。每轮的输出长度相同。每周期最多 64 轮，每档的计划请求数必须是周期轮数的整数倍。每轮长度须容纳上一轮输入、完整输出和至少一个新增 Token。
+
+`live` 在内存中把上一轮输入和实际返回的 Token ID 拼入下一轮，新增输入按种子生成。若服务无法提供与可见流及用量一致的 ID，或下一轮到达时上一轮尚未完成，报告为 `UNKNOWN`，分别记录 `invalid-stream` 或 `turn-overlap`。保留原定发压时间，不通过等待上一轮来降低名义请求速率。这个入口使用 Token 序列，验证上下文复用和负载形状，不评估对话内容质量。
+
+开始前请用现场数值替换示例。使用只对隔离服务有效的凭据。下列命令会向指定服务发送真实请求，每个事故只执行一次。
+
+~~~sh
+python3 -B -m workers.site_benchmark live --confirm-isolated \
+  --endpoint https://isolated.invalid --credentials /benchmark-auth \
+  --config /approved/benchmark-mixed.json --output /evidence/ramps/mix-001.json
+~~~
+
+`requireEngineIdentity: true` 要求受信服务在每个响应里各返回一份 `X-Inference-Engine`、`X-Engine-Version`、`X-Model-Version`、`X-Deployment-Revision`、`X-Tokenizer-Digest` 和 `X-Chat-Template-Digest`。这些值须与引擎名、版本和 `runtime` 相符。缺失、重复或变化会导致 `deployment-changed`。服务端须从实际部署获取这些值。旧画像可继续执行 `profile` 和 `lookup`。缺少引擎身份校验的画像无法通过下方的持续复核。
+
+## 持续校准与独立复核
+
+`monitor` 使用 Python 3.11+ 和本机文件锁。它轮询由隔离压测端原子发布的单次报告，更新本地曲线，不发起压测。按以下顺序准备一次独立校准。
+
+1. 在首次采样前固定目录及两个时间分界。将配置中的完整 `profile` 原样放进目录条目。按实际误差预算设置 `errorRPS`。提前为全部样本和留出验证预留足够的 `maxAgeSec` 和 `until`。
+2. 训练事故以 `holdout: false` 在 `holdoutFrom` 前完成。筛选事故以 `holdout: true` 在 `holdoutFrom` 起至 `--verify-from` 前完成。每个画像仍须满足前文的训练和筛选样本要求。
+3. 在 `--verify-from` 及之后启动另一批 `holdout: true` 的独立事故。它们只验证冻结预测，不能参与拟合或调整候选。三个阶段禁止复用事故、种子或重叠时间段。第一批验证数据入库后，禁止补入新的训练或筛选样本。
+4. 只将原始单次报告放入专用收件目录。每次使用唯一文件名，先写临时文件再原子发布为 `.json`。包括失败事故在内的全部原始报告须另行归档。将状态、输出和目录文件放在收件目录外。
+
+以下持续命令使用系统时钟，支持中断并以同一参数重启。一次性历史回放可移除 `--interval-sec 30`，改用 `--as-of 1800001000`，并使用独立的状态与输出路径。也可将若干单次报告路径作为位置参数，省去 `--inbox`。
+
+~~~sh
+python3 -B -m workers.site_benchmark monitor \
+  --catalog /approved/profiles.json --state /state/curves.sqlite \
+  --inbox /evidence/ramps --verify-from 1800000000 --interval-sec 30 \
+  --output /results/monitor.json
+~~~
+
+每次批量导入使用 SQLite 事务，按事故 ID 和规范化内容去重。同一状态库绑定完整目录和验证分界。一个库最多 1,024 份、规范化后合计 128,000,000 字节，单份最多 8,000,000 字节。收到新证据时重算有界窗口，无新文件时仍检查有效期。目录变更、证据失效、同键内容冲突、客户端错误或分界污染会冻结本次校准。停止使用旧结果，保留状态库和原始证据，重新冻结目录、分界和独立样本，使用新库重建。不能通过回滚版本或删除失败文件来恢复旧结论。
+
+`--output` 专供监视器原子更新。每个状态库和输出路径同时只允许一个监视进程。单次运行返回 0 表示 `OBSERVED`，2 表示 `UNKNOWN` 或输入错误。即使满足统计门槛，结果也保持 `mode=Advisory`、`writeEnabled=false`，不能用于 `lookup`、签发额度或切流。核对输出摘要、有效期、进程状态及采样完整性。停机或输出失败时不要继续沿用旧文件。
+
+### 如何看复核指标
+
+- `curves[].cache` 按档位、输入长度、轮次统计三阶段实测命中率。分子来自 `usage.prompt_tokens_details.cached_tokens`，分母为输入 Token 总量。只检查预测覆盖的档位。任一事故相对训练基准变化超过 `maxDriftPct` 个百分点会触发 `cache-drift`。缺失值为 `cache-unobserved`，不会从共享前缀长度推算命中率。相同分组也逐事故检查 P99 的相对漂移。
+- `curves[].validation` 包含冻结预测、实测范围、误差方向、绝对误差、样本量及窗口。每个事故的实测速率取连续通过的最高档，时延取通过档的最差 P99。首档完整测完却未达标时，速率记零，时延取首档值。客户端错误或未完整采样不能作为已知零容量。
+- `accuracy` 为速率绝对误差不超过 `errorRPS` 且三项时延绝对误差均不超过对应预测值 `maxDriftPct` 的事故比例。`rejectionRate` 估计原本可接收却被预测上限挡住的比例，按各事故的正差 `max(实测速率 - 预测上限, 0)` 之和除以实测速率之和。分母为零时返回空值。它不代表网关实测拒绝率。
+- `overAdmissionRate` 为预测上限高于实测达标速率的独立事故比例。`overAdmissionUpper95` 给出单侧 95% Clopper–Pearson 上界。每画像上界须不超过 1%，零违规至少需要 299 个独立验证事故。出现过度放行、漂移、速率覆盖比中位数低于 90% 或任一画像证据不足，整批保持 `UNKNOWN`。这项校准只评估受测速率与客户端 SLO 风险，不证明真实事故独立性或全链路保护通过。
+
+本地可运行 `python3 -B -m unittest discover -s tests -p 'test_benchmark_monitor.py' -v` 复核采集、重启、漂移、风险界和失效路径。用例使用构造输入和本机临时文件，不需要 GPU 或推理凭据。
