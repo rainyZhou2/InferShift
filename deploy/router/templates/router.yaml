@@ -1,6 +1,10 @@
 {{- $v := .Values -}}
 {{- $name := printf "%s-router" (.Release.Name | trunc 50 | trimSuffix "-") }}
 {{- if $v.config.Guarded }}
+{{- $config := deepCopy $v.config }}
+{{- if eq (toString $config.Regional.ReadinessTimeoutMS) "0" }}
+{{- $_ := unset $config.Regional "ReadinessTimeoutMS" }}
+{{- end }}
 {{- if $v.recovery }}
 {{- $region := $v.config.Regional }}
 {{- if or (ne $region.PlanID "follow") (lt (int $region.ReadinessTimeoutMS) 1) (gt (int $region.ReadinessTimeoutMS) 5000) (empty $region.OperatorURI) }}{{ fail "recovery requires follow, operator identity and a readiness deadline of 1-5000ms" }}{{ end }}
@@ -21,7 +25,7 @@ kind: ConfigMap
 metadata:
   name: {{ $name }}
 data:
-  config.json: {{ $v.config | toJson | quote }}
+  config.json: {{ $config | toJson | quote }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -37,7 +41,7 @@ spec:
       labels: {app: {{ $name }}}
       annotations:
         infershift.io/credentials-revision: {{ $v.credentialsRevision | quote }}
-        checksum/config: {{ $v.config | toJson | sha256sum | quote }}
+        checksum/config: {{ $config | toJson | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 150
