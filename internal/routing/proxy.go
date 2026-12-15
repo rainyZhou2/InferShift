@@ -19,6 +19,7 @@ import (
 
 type Completion struct {
 	chat      *chatDispatch
+	probed    poolAttempts
 	Model     string  `json:"model"`
 	Prompt    []int64 `json:"prompt"`
 	MaxTokens int64   `json:"max_tokens"`
@@ -102,11 +103,9 @@ func (p *Plane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := Query{RequestID: id, Model: body.Model, Version: client.Version, Origin: client.Origin, Prefix: client.Prefix, Mode: client.Mode, Input: int64(len(body.Prompt)), Output: body.MaxTokens}
+	maxPools := client.poolLimit(body.chat != nil)
 	if body.chat != nil {
 		q.Input = body.chat.input
-		if client.MaxPools == 0 {
-			client.MaxPools = 1
-		}
 	}
 	if q.Model != client.Model || !q.valid() {
 		fail(model.Fail(400, "invalid-completion"))
@@ -155,7 +154,7 @@ func (p *Plane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	policy.TTFTms -= wait
 	paths := p.selectPaths(policy, q, nodes, client, now.Unix(), p.session(r, subject))
 	if body.chat != nil {
-		paths = body.chat.permitted(p, state, paths, client.MaxPools)
+		paths = body.chat.permitted(p, state, paths, maxPools)
 	}
 	if len(paths) == 0 {
 		fail(model.Fail(503, "no-eligible-route"))
@@ -180,7 +179,7 @@ func (p *Plane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		transport.JSON(w, 202, prev)
 		return
 	}
-	path, err := p.start(ctx, state, paths, &v, client.MaxPools)
+	path, err := p.start(ctx, state, paths, &v, maxPools, body.probed)
 	v.Trace.State = "HOLD"
 	var response []byte
 	var started bool

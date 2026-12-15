@@ -53,6 +53,7 @@ type Edge struct {
 type steering struct {
 	control.Distribution
 	ranges []weightRange
+	outage string
 }
 
 type weightRange struct {
@@ -110,6 +111,7 @@ func (e *Edge) install(ctx context.Context, v control.Distribution) error {
 	var ranges []weightRange
 	counts := map[string]int{}
 	seen := map[string]bool{}
+	remaining := v.Unavailable
 	for _, l := range v.Limits {
 		if e.cfg.Sites[l.Ingress] == "" || !routing.ValidServingLimit(l) || seen[l.Route()] {
 			return invalid
@@ -120,20 +122,32 @@ func (e *Edge) install(ctx context.Context, v control.Distribution) error {
 		if counts[l.Ingress] > planner.MaxAtomicIngress {
 			return invalid
 		}
+		if len(remaining) > 0 && remaining[0] == l.Route() {
+			remaining = remaining[1:]
+			continue
+		}
 		if l.Class == e.cfg.Class {
 			total += l.RPS
 			ranges = append(ranges, weightRange{total, l.Ingress})
 		}
 	}
-	if !anchor || total == 0 {
+	if !anchor || len(remaining) != 0 || total == 0 && len(v.Unavailable) == 0 {
 		return invalid
 	}
 	v.Limits = slices.Clone(v.Limits)
+	v.Unavailable = slices.Clone(v.Unavailable)
 	v.Until-- // Leave one second for the deployment's clock error budget.
-	if err := e.advance(ctx, &v); err != nil {
+	next := &steering{Distribution: v, ranges: ranges}
+	if len(v.Unavailable) > 0 {
+		next.outage = model.Hash(v.Unavailable)
+	}
+	if err := e.advance(ctx, next); err != nil {
 		return err
 	}
-	next := &steering{Distribution: v, ranges: ranges}
+	if total == 0 {
+		e.live.Store(nil)
+		return invalid
+	}
 	for {
 		prev := e.live.Load()
 		if prev != nil && (prev.At > v.At || prev.At == v.At && (prev.Plan != v.Plan || prev.Group != v.Group || prev.Until > v.Until)) {
@@ -210,7 +224,7 @@ type receipt struct {
 }
 type usage struct{ Second, Count, Day, Used int64 }
 
-func (e *Edge) reserve(ctx context.Context, key string, tier Package, attempt receipt, projection *control.Distribution) (receipt, bool, error) {
+func (e *Edge) reserve(ctx context.Context, key string, tier Package, attempt receipt, projection *steering) (receipt, bool, error) {
 	var prior receipt
 	var duplicate bool
 	err := store.Update(ctx, e.db, func(tx *store.Tx) error {
@@ -366,7 +380,7 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := prefix + id
 	entry := receipt{Plan: v.Plan, Ingress: dest, Hash: model.Hash([]any{who, e.cfg.Class, r.URL.Path, sid, sha256.Sum256(raw)}), Status: "PENDING", At: e.now().Unix()}
 	claim, stop := context.WithTimeout(ctx, 2*time.Second)
-	prior, duplicate, err := e.reserve(claim, key, tier, entry, &v.Distribution)
+	prior, duplicate, err := e.reserve(claim, key, tier, entry, v)
 	stop()
 	if err != nil {
 		transport.Error(w, id, err)
@@ -389,7 +403,7 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}()
-	if current := e.confirmed(ctx); current == nil || current.Plan != v.Plan || current.Group != v.Group || v.Until <= e.now().Unix() {
+	if current := e.confirmed(ctx); current == nil || current.Plan != v.Plan || current.Group != v.Group || !slices.Equal(current.Unavailable, v.Unavailable) || v.Until <= e.now().Unix() {
 		entry.Status = "NOT_SENT"
 		fail(503, "changed-group")
 		return

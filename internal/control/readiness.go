@@ -81,9 +81,9 @@ func (s *Service) Readiness(ctx context.Context, a Identity, after string) (Read
 			if s.StrictObservations {
 				live, err := s.liveDistribution(tx, p)
 				if err == nil {
-					row.Covered = row.Routes
+					row.Covered = row.Routes - len(live.Unavailable)
 					row.VerifiedUntil = live.Until
-					row.Serving = out.JobsReady && p.State == "COMMITTED" && row.Window == "FRESH" && row.ReadbackSec >= 0
+					row.Serving = row.Covered == row.Routes && out.JobsReady && p.State == "COMMITTED" && row.Window == "FRESH" && row.ReadbackSec >= 0
 					return nil
 				}
 				var f *model.Fault

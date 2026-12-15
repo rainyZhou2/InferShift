@@ -15,6 +15,8 @@ import (
 type Binding control.RegionBinding
 type Snapshot struct {
 	policyDigest          string
+	verified              map[string]platform.Target
+	verifiedUntil         int64
 	Permit                *authority.Permit `json:",omitempty"`
 	Trust                 int64             `json:",omitempty"`
 	Domain, PlanID, Plan  string

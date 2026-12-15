@@ -33,7 +33,7 @@ func (p *Plane) tokenize(ctx context.Context, w http.ResponseWriter, r *http.Req
 	if err != nil || prev != nil {
 		return out, hash, prev, err
 	}
-	state, path, err := p.tokenizationPath(ctx, r, id, subject, c, text.MaxTokens)
+	state, path, err := p.tokenizationPath(ctx, r, id, subject, c, text.MaxTokens, &out.probed)
 	if err != nil {
 		return out, hash, nil, err
 	}
@@ -50,10 +50,11 @@ func (p *Plane) tokenize(ctx context.Context, w http.ResponseWriter, r *http.Req
 	if err != nil {
 		return out, hash, nil, err
 	}
-	return Completion{Model: text.Model, Prompt: tokens, MaxTokens: text.MaxTokens, Stream: text.Stream}, hash, nil, nil
+	out.Model, out.Prompt, out.MaxTokens, out.Stream = text.Model, tokens, text.MaxTokens, text.Stream
+	return out, hash, nil, nil
 }
 
-func (p *Plane) tokenizationPath(ctx context.Context, r *http.Request, id, subject string, c Client, output int64) (*Snapshot, Path, error) {
+func (p *Plane) tokenizationPath(ctx context.Context, r *http.Request, id, subject string, c Client, output int64, seen *poolAttempts) (*Snapshot, Path, error) {
 	state, now := p.state.Load(), p.now().Unix()
 	missing := model.Fail(503, "tokenizer-unavailable")
 	if state == nil || state.At > now || now >= state.Until {
@@ -66,14 +67,17 @@ func (p *Plane) tokenizationPath(ctx context.Context, r *http.Request, id, subje
 	nodes, priority := p.candidates(state, c, q, now)
 	q.Priority = priority
 	paths := p.selectPaths(state.Policy, q, nodes, c, now, p.session(r, subject))
-	if len(paths) == 0 {
-		return nil, Path{}, missing
+	limit := c.poolLimit(r.URL.Path == chatEndpoint)
+	for _, path := range paths {
+		if p.cfg.ReadinessTimeoutMS > 0 && (!seen.include(path.Pool, limit) || !p.pathReady(ctx, state, path)) {
+			continue
+		}
+		if err := p.verifiedPath(ctx, state, path); err != nil {
+			return nil, Path{}, err
+		}
+		return state, path, nil
 	}
-	first := paths[0]
-	if err := p.verifiedPath(ctx, state, first); err != nil {
-		return nil, Path{}, err
-	}
-	return state, first, nil
+	return nil, Path{}, missing
 }
 
 func readTokens(resp *http.Response, digest string) ([]int64, error) {

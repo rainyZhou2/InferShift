@@ -232,7 +232,7 @@ func TestChatPreflightLoopback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = p.probe(t.Context(), report, &s)
+			err = p.probe(t.Context(), &report, &s)
 			if (err == nil) != (catalog == "chat-prod") {
 				t.Fatal(catalog, err)
 			}

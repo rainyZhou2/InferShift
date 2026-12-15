@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 
 	registry "infershift/internal/fleet"
@@ -18,8 +19,46 @@ type PathReport struct {
 	Serving       bool
 	Routes        []string
 	Targets       map[string]map[string]int64
+	Unavailable   []string `json:",omitempty"`
 }
 type pathSet map[string]PathReport
+
+func (v PathReport) forAppliedPlan() bool {
+	return v.Serving || len(v.Unavailable) > 0
+}
+
+// A partial report can only narrow a continuously attested serving set.
+// Targets still identify the entire deployment, including quarantined pools.
+func (v PathReport) follows(prev PathReport, applied, now int64) bool {
+	if prev.At > v.At || prev.At == v.At && len(prev.Unavailable) > 0 && !slices.Equal(v.Unavailable, prev.Unavailable) {
+		return false
+	}
+	if len(v.Unavailable) == 0 {
+		return true
+	}
+	return prev.forAppliedPlan() && prev.At >= applied && now-prev.At < PathTTL && prev.Ingress == v.Ingress &&
+		prev.Plan == v.Plan && prev.Policy == v.Policy && slices.Equal(prev.Routes, v.Routes) &&
+		maps.EqualFunc(prev.Targets, v.Targets, maps.Equal[map[string]int64, map[string]int64])
+}
+
+func (v PathReport) validOutage(strict bool, applied int64) bool {
+	if len(v.Unavailable) == 0 {
+		return true
+	}
+	if !strict || applied <= 0 || v.At < applied || v.Serving {
+		return false
+	}
+	remaining := v.Unavailable
+	for _, route := range v.Routes {
+		if route == remaining[0] {
+			remaining = remaining[1:]
+			if len(remaining) == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 func (p Plan) routes() map[string][]string {
 	out := map[string][]string{}
@@ -59,10 +98,20 @@ func (s *Service) ReportPaths(ctx context.Context, a Identity, id string, v Path
 				return model.Fail(403, "forbidden")
 			}
 			projection.Expires, projection.Plan, projection.Applied = p.Expires, model.Hash(p.Decision), p.Applied
+			if len(v.Unavailable) > 0 {
+				if !p.Reserved || !p.QuotaTracked || p.TelemetryUntil() <= now || !slices.Contains([]string{"VERIFYING", "COMMITTED"}, p.State) {
+					return model.Fail(412, "stale-paths")
+				}
+				if _, err := ReadAtomicPermit(tx, p, now); err != nil {
+					return err
+				}
+			}
 			limits = p.Decision.Steps[0].Limits
 			expected = p.routes()[v.Ingress]
 		}
-		if v.At > now || now-v.At >= PathTTL || projection.Expires <= now || v.Plan != projection.Plan || v.Serving != (projection.Applied > 0) || len(v.Routes) == 0 || !slices.Equal(v.Routes, expected) {
+		if v.At > now || now-v.At >= PathTTL || projection.Expires <= now || v.Plan != projection.Plan ||
+			v.forAppliedPlan() != (projection.Applied > 0) || !v.validOutage(s.StrictObservations, projection.Applied) ||
+			len(v.Routes) == 0 || !slices.Equal(v.Routes, expected) {
 			return model.Fail(412, "stale-paths")
 		}
 		var policy struct{ Version int64 }
@@ -117,7 +166,7 @@ func (s *Service) ReportPaths(ctx context.Context, a Identity, id string, v Path
 			if err := tx.Read(key, &prev); err != nil && !errors.Is(err, store.Missing) {
 				return err
 			}
-			if prev.At > v.At {
+			if !v.follows(prev, projection.Applied, now) {
 				return model.Fail(412, "stale-paths")
 			}
 			if model.Hash(prev) != model.Hash(v) {
@@ -135,7 +184,7 @@ func (s *Service) ReportPaths(ctx context.Context, a Identity, id string, v Path
 			return err
 		}
 		prev := old[v.Ingress]
-		if prev.At > v.At {
+		if !v.follows(prev, projection.Applied, now) {
 			return model.Fail(412, "stale-paths")
 		}
 		if model.Hash(prev) != model.Hash(v) {
@@ -207,15 +256,20 @@ func (s *Service) checkPaths(tx *store.Tx, p Plan) error {
 	if err := tx.PrefetchEligibility(keys); err != nil {
 		return err
 	}
+	available := 0
 	for ingress, routes := range p.routes() {
 		v := rows[ingress]
-		if v.At > now || now-v.At >= PathTTL || v.Policy != policy.Version || v.Plan != digest || !slices.Equal(v.Routes, routes) || p.Applied > 0 && !v.Serving && now-p.Applied >= PathTTL {
+		if v.At > now || now-v.At >= PathTTL || v.Policy != policy.Version || v.Plan != digest || !slices.Equal(v.Routes, routes) ||
+			p.Applied > 0 && !v.forAppliedPlan() && now-p.Applied >= PathTTL || !v.validOutage(s.StrictObservations, p.Applied) {
 			return missing
 		}
-
+		available += len(routes) - len(v.Unavailable)
 		if err := s.ValidateTargets(tx, p.Domain, v.Targets, now); err != nil {
 			return err
 		}
+	}
+	if available == 0 {
+		return missing
 	}
 	return nil
 }

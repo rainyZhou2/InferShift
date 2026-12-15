@@ -208,11 +208,15 @@ func (p *Plane) publish(s Snapshot) error {
 
 func (p *Plane) Ready(ctx context.Context) bool {
 	s := p.state.Load()
+	return s != nil && len(s.Nodes) > 0 && p.current(ctx, s)
+}
+
+func (p *Plane) current(ctx context.Context, s *Snapshot) bool {
 	if s == nil || s.At > p.now().Unix() || s.Until <= p.now().Unix() {
 		return false
 	}
 	current, err := store.Get[watermark](ctx, p.db, "fence/"+s.Domain+s.PlanID)
-	return err == nil && current == s.mark()
+	return err == nil && current == s.mark() && p.state.Load() == s
 }
 
 func (p *Plane) recordHealth(path Path, ok bool) {
@@ -249,10 +253,14 @@ func (p *Plane) bindings(s *Snapshot, client Client, q Query) (map[string]Bindin
 	return matches, priority
 }
 func (p *Plane) candidates(s *Snapshot, client Client, q Query, now int64) ([]Node, int64) {
-	matches, priority := p.bindings(s, client, q)
 	p.mu.Lock()
 	breakers := maps.Clone(p.breakers)
 	p.mu.Unlock()
+	return p.eligible(s, client, q, now, breakers)
+}
+
+func (p *Plane) eligible(s *Snapshot, client Client, q Query, now int64, breakers map[string]breaker) ([]Node, int64) {
+	matches, priority := p.bindings(s, client, q)
 	var nodes []Node
 	for _, n := range s.Nodes {
 		ep, ok := p.cfg.Backends[n.ID]
@@ -374,21 +382,40 @@ func (p *Plane) revalidate(ctx context.Context, s *Snapshot, path Path) error {
 	return nil
 }
 
-func (p *Plane) start(ctx context.Context, s *Snapshot, paths []Path, v *record, maxPools int) (Path, error) {
-	if maxPools == 0 {
-		maxPools = 3
+func (c Client) poolLimit(chat bool) int {
+	if c.MaxPools > 0 {
+		return c.MaxPools
 	}
+	if chat {
+		return 1
+	}
+	return 3
+}
+
+// Health checks before tokenization and admission share the request's limit.
+type poolAttempts [3]string
+
+func (a *poolAttempts) include(pool string, limit int) bool {
+	for i := range limit {
+		if a[i] == "" || a[i] == pool {
+			a[i] = pool
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Plane) start(ctx context.Context, s *Snapshot, paths []Path, v *record, maxPools int, seen poolAttempts) (Path, error) {
 	exhausted := map[string]bool{}
-	seen := map[string]bool{}
 	unavailable := false
 	for _, path := range paths {
 		if exhausted[path.Pool] {
 			continue
 		}
-		if !seen[path.Pool] && len(seen) >= maxPools {
+		if !seen.include(path.Pool, maxPools) {
+			unavailable = true
 			continue
 		}
-		seen[path.Pool] = true
 		if p.cfg.ReadinessTimeoutMS > 0 && !p.pathReady(ctx, s, path) {
 			unavailable = true
 			continue

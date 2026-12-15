@@ -89,7 +89,7 @@ func (p *Plane) prepareChat(ctx context.Context, w http.ResponseWriter, r *http.
 	if err != nil || prev != nil {
 		return out, hash, prev, err
 	}
-	state, path, err := p.tokenizationPath(ctx, r, id, subject, c, *req.MaxTokens)
+	state, path, err := p.tokenizationPath(ctx, r, id, subject, c, *req.MaxTokens, &out.probed)
 	if err != nil {
 		return out, hash, nil, err
 	}
@@ -122,5 +122,6 @@ func (p *Plane) prepareChat(ctx context.Context, w http.ResponseWriter, r *http.
 	if v.input > 1e6 || v.input+*req.MaxTokens > b.Chat.ContextTokens {
 		return out, hash, nil, model.Fail(400, "chat-context-exceeded")
 	}
-	return Completion{Model: c.Model, MaxTokens: *req.MaxTokens, Stream: req.Stream, chat: v}, hash, nil, nil
+	out.Model, out.MaxTokens, out.Stream, out.chat = c.Model, *req.MaxTokens, req.Stream, v
+	return out, hash, nil, nil
 }

@@ -12,6 +12,7 @@ type Distribution struct {
 	Domain, PlanID, Plan, Group string
 	At, Until                   int64
 	Limits                      []model.Limit
+	Unavailable                 []string `json:",omitempty"`
 }
 
 // A route projection is a short-lived routing hint. Only each destination can admit a request.
@@ -72,8 +73,11 @@ func (s *Service) liveDistribution(tx *store.Tx, p Plan) (Distribution, error) {
 	}
 	for i, l := range out.Limits {
 		path, r := paths[l.Ingress], seen.Rows[i]
-		if !path.Serving || path.At < p.Applied || r.Frozen || r.Drained || r.Limit != l || r.Group != out.Group || r.Digest != commit.Grants[i] || l.RPS <= 0 {
+		if !path.forAppliedPlan() || path.At < p.Applied || r.Frozen || r.Drained || r.Limit != l || r.Group != out.Group || r.Digest != commit.Grants[i] || l.RPS <= 0 {
 			return Distribution{}, hold
+		}
+		if slices.Contains(path.Unavailable, l.Route()) {
+			out.Unavailable = append(out.Unavailable, l.Route())
 		}
 		out.Until = min(out.Until, r.LeaseUntil, path.At+PathTTL)
 	}

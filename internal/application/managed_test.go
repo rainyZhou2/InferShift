@@ -31,9 +31,39 @@ type localHTTP func(*http.Request) (*http.Response, error)
 
 func (f localHTTP) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestFollowRealInventoryUntilFirstResponse(t *testing.T) { exerciseInventory(t, false) }
-func TestAtomicManagedDelivery(t *testing.T)                 { exerciseInventory(t, true) }
-func exerciseInventory(t *testing.T, grouped bool) {
+func TestFollowRealInventoryUntilFirstResponse(t *testing.T) {
+	exerciseInventory(t, false, [2]http.Handler{http.HandlerFunc(inventoryEngine)})
+}
+func TestAtomicManagedDelivery(t *testing.T) {
+	local := http.HandlerFunc(inventoryEngine)
+	exerciseManagedFollow(t, [2]http.Handler{local, local})
+}
+
+func inventoryEngine(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/health" {
+		w.Header().Set("X-InferShift-Warm", "ready")
+		w.Header().Set("X-Model-Version", "v1")
+		w.Header().Set("X-Deployment-Revision", "2")
+		w.WriteHeader(200)
+		return
+	}
+	var request routing.Completion
+	if r.URL.Path != "/v1/completions" || json.NewDecoder(r.Body).Decode(&request) != nil || len(request.Prompt) != 1 || request.MaxTokens != 2 {
+		w.WriteHeader(400)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	io.WriteString(w, `{"choices":[{"text":"ok","finish_reason":"stop"}]}`)
+}
+
+func exerciseManagedFollow(t *testing.T, engines [2]http.Handler) {
+	if engines[0] == nil || engines[1] == nil {
+		t.Fatal("both inference endpoints are required")
+	}
+	exerciseInventory(t, true, engines)
+}
+
+func exerciseInventory(t *testing.T, grouped bool, engines [2]http.Handler) {
 	t.Chdir("../..")
 	ctx := t.Context()
 	must := func(err error) {
@@ -112,29 +142,39 @@ func exerciseInventory(t *testing.T, grouped bool) {
 		return w.Result(), nil
 	})}
 	var calls atomic.Int64
-	engine := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS.VerifiedChains[0][0].URIs[0].String() != "spiffe://engine" {
-			w.WriteHeader(403)
-			return
-		}
-		if r.URL.Path == "/health" {
-			w.WriteHeader(200)
-			return
-		}
-		calls.Add(1)
-		var request routing.Completion
-		if r.URL.Path != "/v1/completions" || json.NewDecoder(r.Body).Decode(&request) != nil || len(request.Prompt) != 1 || request.MaxTokens != 2 {
-			w.WriteHeader(400)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"choices":[{"text":"ok","finish_reason":"stop"}]}`)
-	}))
+	var outage atomic.Bool
 	backend := access("engine").Transport
+	digest := model.Hash(p.Decision)
 	for _, l := range p.Decision.Steps[0].Limits {
+		provider := engines[0]
+		if l.Ingress == "gw-c" {
+			provider = engines[1]
+		}
+		engine := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.TLS.VerifiedChains[0][0].URIs[0].String() != "spiffe://engine" {
+				w.WriteHeader(403)
+				return
+			}
+			if r.URL.Path == "/health" {
+				if l.Ingress == "gw-b" && outage.Load() {
+					w.WriteHeader(503)
+					return
+				}
+			} else {
+				if r.Header.Get("X-InferShift-Plan") != digest || r.Header.Get("X-InferShift-Route") != l.Route() || r.Header.Get("X-Request-ID") == "" {
+					w.WriteHeader(412)
+					return
+				}
+				calls.Add(1)
+			}
+			provider.ServeHTTP(w, r)
+		}))
 		gw := &gateway.Gateway{RequireLease: grouped, DB: &testutil.Memory{}, Trust: 1, Now: s.Now, Enabled: true, Keys: map[string]ed25519.PublicKey{"active": pub}, Issuer: "lab", Audience: l.Ingress, Routes: map[string]gateway.Route{l.Route(): {RequireProof: true, Scope: b.Scope, Config: p.Config[l.Route()], MaxRPS: 200, MaxInFlight: 2000}}}
 
 		cfg := routing.Regional{Domain: domain, PlanID: "follow", Ingress: l.Ingress, OperatorURI: "spiffe://site/admin", Slots: 4, Queue: 8, Clients: map[string]routing.Client{uri.String(): {Class: l.Class, Model: "chat", Version: "v1", Mode: "unified", Origin: "shanghai-01"}}, Backends: map[string]routing.Backend{}}
+		if grouped {
+			cfg.ReadinessTimeoutMS = 1000
+		}
 		targets, err := compute.LivePools(ctx, s, domain, []string{l.Pool})
 		must(err)
 		for _, n := range targets {
@@ -239,7 +279,7 @@ func exerciseInventory(t *testing.T, grouped bool) {
 			defer resp.Body.Close()
 			raw, err := io.ReadAll(resp.Body)
 			must(err)
-			t.Log(id, resp.StatusCode, string(raw))
+			t.Log(id, resp.StatusCode, len(raw))
 			return resp.StatusCode
 		}
 		nanos.Add(int64(time.Second))
@@ -254,6 +294,45 @@ func exerciseInventory(t *testing.T, grouped bool) {
 				t.Fatal("missing regional closure", row)
 			}
 		}
+		group, initialDeadline := projection.Group, projection.Until
+		for elapsed := 2; elapsed <= 34; elapsed += 2 {
+			nanos.Add(int64(2 * time.Second))
+			outage.Store(elapsed <= 4)
+			for _, plane := range planes {
+				must(remote.Refresh(ctx, plane))
+			}
+			must(dispatcher.Monitor(ctx, domain+plan))
+			projection, err = s.Upstream(ctx, a, "gw-b")
+			must(err)
+			recovered := elapsed == 34
+			if projection.Group != group || !planes["gw-c"].Ready(ctx) || planes["gw-b"].Ready(ctx) != recovered ||
+				recovered && len(projection.Unavailable) > 0 || !recovered && (len(projection.Unavailable) != 1 || projection.Unavailable[0] != "gw-b/chat-b/chat") {
+				t.Fatal("incorrect group or readiness", elapsed, projection)
+			}
+			must(front.Install(projection))
+			switch elapsed {
+			case 2:
+				if send("outage") != 200 || send("outage") != 202 {
+					t.Fatal("failed over more than once")
+				}
+			case 14:
+				if s.Now().Unix() <= initialDeadline || send("renewed") != 200 {
+					t.Fatal("failed to renew surviving route")
+				}
+			case 34:
+				if send("recovered-1") != 200 {
+					t.Fatal("failed to recover after cooldown")
+				}
+			}
+		}
+		for _, l := range projection.Limits {
+			row, err := grants.Read(ctx, l)
+			must(err)
+			t.Log(l.Route(), row.Accepted, row.Completed, row.Active)
+			if row.Active != 0 || row.Accepted != row.Completed || l.Ingress == "gw-b" && row.Completed != 3 || l.Ingress == "gw-c" && row.Completed != 4 {
+				t.Fatal("misdirected or unclosed execution", row)
+			}
+		}
 		change := func(action string) {
 			t.Helper()
 			p = read()
@@ -264,7 +343,7 @@ func exerciseInventory(t *testing.T, grouped bool) {
 		}
 		change("HOLD")
 		nanos.Add(int64(time.Second))
-		if _, err := s.Upstream(ctx, a, "gw-b"); err == nil || !p.Reserved || s.Now().Unix()+1 >= projection.Until || send("after-stop") < 400 || calls.Load() != 4 {
+		if _, err := s.Upstream(ctx, a, "gw-b"); err == nil || !p.Reserved || s.Now().Unix()+1 >= projection.Until || send("after-stop") < 400 || calls.Load() != 7 {
 			t.Fatal("stale projection bypassed stop", p.State)
 		}
 		change("COMPENSATE")

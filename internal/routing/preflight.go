@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"infershift/internal/control"
@@ -66,7 +65,8 @@ func (p *Plane) preflight(s *Snapshot) (control.PathReport, error) {
 // A client and request profile share one candidate set. Every pool must be
 // routable in every distinct cohort bucket, including both stages of split PD.
 func (p *Plane) coversPools(s *Snapshot, c Client, q Query, now int64, pools map[string]bool, targets map[string]map[string]int64) bool {
-	nodes, _ := p.candidates(s, c, q, now)
+	// Prove the full authorized topology before excluding local failures.
+	nodes, _ := p.eligible(s, c, q, now, nil)
 	table := distribution(nodes, c)
 	ids := map[string]bool{}
 	for bucket, changed := range table.boundaries {
@@ -159,47 +159,6 @@ func (p *Plane) pathReady(ctx context.Context, s *Snapshot, path Path) bool {
 		}
 	}
 	return ctx.Err() == nil
-}
-
-func (p *Plane) probe(ctx context.Context, v control.PathReport, snapshot *Snapshot) error {
-	var wg sync.WaitGroup
-	type probe struct {
-		b      Backend
-		digest string
-	}
-	digests := map[string]string{}
-	for _, n := range snapshot.Nodes {
-		digests[n.ID] = n.TokenizerDigest
-	}
-	jobs := make(chan probe)
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	for range 8 {
-		wg.Go(func() {
-			for job := range jobs {
-				if !p.healthy(ctx, job.b, job.digest) || job.b.Chat != nil && !p.catalogMatches(ctx, job.b, job.digest) {
-					cancel()
-					return
-				}
-			}
-		})
-	}
-	for _, m := range v.Targets {
-		for id, rev := range m {
-			b := p.cfg.Backends[id]
-			b.Revision = rev
-			select {
-			case jobs <- probe{b, digests[id]}:
-			case <-ctx.Done():
-				close(jobs)
-				wg.Wait()
-				return ctx.Err()
-			}
-		}
-	}
-	close(jobs)
-	wg.Wait()
-	return ctx.Err()
 }
 
 func (s Snapshot) check(ingress string) gateway.Probe {

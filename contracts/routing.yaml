@@ -108,6 +108,13 @@ paths:
   /v1/routing/paths/{plan}:
     post:
       operationId: attestRoutes
+      description: >
+        Every report names all authorized routes and target revisions in the ingress.
+        Serving requires complete coverage. A preflight sets Serving to false and
+        omits Unavailable. An active, continuously attested deployment can report
+        local readiness failures by setting Serving to false and listing Unavailable.
+        The controller still validates every target and lease. Partial health cannot
+        establish initial coverage, advance a verification window or expand a grant.
       parameters:
         - {$ref: '#/components/parameters/key'}
         - {$ref: '#/components/parameters/match'}
@@ -128,6 +135,15 @@ paths:
                 Serving: {type: boolean}
                 Routes: {type: array, minItems: 1, maxItems: 256, uniqueItems: true, items: {type: string}}
                 Targets: {type: object, additionalProperties: {type: object, additionalProperties: {type: integer}}}
+                Unavailable:
+                  description: Quarantined route IDs in Routes order. Requires an existing live attestation.
+                  type: array
+                  minItems: 1
+                  maxItems: 256
+                  uniqueItems: true
+                  items: {type: string}
+              if: {required: [Unavailable]}
+              then: {properties: {Serving: {const: false}}}
       responses:
         '204': {description: Scoped path evidence valid for eight seconds}
   /v1/routing/snapshot/{plan}:
@@ -138,6 +154,10 @@ paths:
         plan selection. Until zero forbids serving. Atomic serving snapshots include
         a signed Permit for regional checks and START events. Clients cannot supply
         this credential. A failed managed refresh invalidates the local snapshot.
+        With readiness checks enabled, a confirmed partial report restricts dispatch
+        to healthy pools of the same authorized deployment. Every cohort and both
+        split stages of a failed pool are withdrawn. A pool must pass fresh checks
+        after 30 seconds without a further failure before it can serve again.
       parameters:
         - {name: ingress, in: query, schema: {type: string}}
         - {name: plan, in: path, required: true, schema: {$ref: '#/components/schemas/ID'}}

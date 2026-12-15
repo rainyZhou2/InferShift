@@ -287,7 +287,11 @@ func (s *Service) Observe(ctx context.Context, a Identity, id string, w Window) 
 		}
 		// A healthy sample cannot renew an expired lease or prove a full group.
 		if s.StrictObservations && len(p.Policy.Regional) > 0 {
-			if _, err := s.liveDistribution(tx, p); err != nil {
+			live, err := s.liveDistribution(tx, p)
+			if err == nil && len(live.Unavailable) != 0 {
+				err = model.Fail(409, "route-unconfirmed")
+			}
+			if err != nil {
 				var f *model.Fault
 				if !errors.Is(err, store.Missing) && (!errors.As(err, &f) || f.Retryable) {
 					return model.Operation{}, err

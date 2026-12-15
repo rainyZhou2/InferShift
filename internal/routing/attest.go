@@ -43,10 +43,10 @@ func (r Remote) attest(ctx context.Context, p *Plane, s Snapshot, token string) 
 	if err := gate.Check(ctx, s.check(p.cfg.Ingress)); err != nil {
 		return err
 	}
-	if err := p.probe(ctx, v, &s); err != nil {
+	if err := p.probe(ctx, &v, &s); err != nil {
 		return err
 	}
-	if !v.Serving {
+	if s.Until == 0 {
 		p.state.Store(nil)
 	} else if err := p.stage(ctx, &s); err != nil {
 		return err
@@ -67,7 +67,7 @@ func (r Remote) attest(ctx context.Context, p *Plane, s Snapshot, token string) 
 	if res.StatusCode != 204 {
 		return model.Fail(503, "route-unconfirmed")
 	}
-	if !v.Serving {
+	if s.Until == 0 {
 		return nil
 	}
 	if err := gate.Check(ctx, s.check(p.cfg.Ingress)); err != nil {
@@ -76,7 +76,7 @@ func (r Remote) attest(ctx context.Context, p *Plane, s Snapshot, token string) 
 	if err := p.publish(s); err != nil {
 		return err
 	}
-	if !p.Ready(ctx) {
+	if !p.current(ctx, p.state.Load()) {
 		return model.Fail(503, "route-unconfirmed")
 	}
 	return nil
