@@ -194,7 +194,10 @@ func (p *Plane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = model.Fail(502, v.Trace.Reason)
 		}
 	} else {
-		response, started, err = p.forward(ctx, w, state, path, body, id)
+		response, started, err = p.forward(ctx, w, state, path, body, v.Trace)
+		// This clock only marks the end of the router interaction. The
+		// engine's independent terminal and KV evidence is still required.
+		v.Trace.TerminalMS = p.now().UnixMilli()
 		p.recordHealth(path, err == nil)
 		if err == nil {
 			if err = p.event(context.WithoutCancel(ctx), v.Trace, "FINISH", nil); err == nil {
@@ -262,6 +265,10 @@ func (p *Plane) history(ctx context.Context) ([]Trace, error) {
 }
 
 func (p *Plane) call(ctx context.Context, url, id, decode, handle string, body []byte) (*http.Response, error) {
+	return p.callBound(ctx, url, id, decode, handle, body, nil)
+}
+
+func (p *Plane) callBound(ctx context.Context, url, id, decode, handle string, body []byte, admitted *Trace) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -270,6 +277,11 @@ func (p *Plane) call(ctx context.Context, url, id, decode, handle string, body [
 	req.GetBody = nil
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Request-ID", id)
+	if admitted != nil && admitted.Decode == "" {
+		limit := model.Limit{Ingress: p.cfg.Ingress, Pool: admitted.Pool, Class: admitted.Class}
+		req.Header.Set(planHeader, admitted.Plan)
+		req.Header.Set("X-InferShift-Route", limit.Route())
+	}
 	if decode != "" {
 		req.Header.Set("X-Decode-Target", decode)
 	}
@@ -311,7 +323,8 @@ func (p *Plane) prefill(ctx context.Context, path Path, id string, payload []byt
 
 const maxResponse = 16 << 20
 
-func (p *Plane) forward(ctx context.Context, w http.ResponseWriter, state *Snapshot, path Path, body Completion, id string) ([]byte, bool, error) {
+func (p *Plane) forward(ctx context.Context, w http.ResponseWriter, state *Snapshot, path Path, body Completion, admitted Trace) ([]byte, bool, error) {
+	id := admitted.RequestID
 	target := path.Target
 	route := "/v1/completions"
 	var payload []byte
@@ -335,7 +348,7 @@ func (p *Plane) forward(ctx context.Context, w http.ResponseWriter, state *Snaps
 			return nil, false, err
 		}
 	}
-	resp, err := p.call(ctx, p.cfg.Backends[target].URL+route, id, "", handle, payload)
+	resp, err := p.callBound(ctx, p.cfg.Backends[target].URL+route, id, "", handle, payload, &admitted)
 	if err != nil {
 		return nil, false, err
 	}

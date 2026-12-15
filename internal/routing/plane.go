@@ -269,6 +269,7 @@ func (p *Plane) candidates(s *Snapshot, client Client, q Query, now int64) ([]No
 }
 
 type Trace struct {
+	TerminalMS                                                  int64  `json:",omitempty"`
 	InputTokens, OutputLimit                                    int64  `json:",omitempty"`
 	Protocol                                                    string `json:",omitempty"`
 	DeclinedPools                                               string `json:",omitempty"`

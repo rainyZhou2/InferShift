@@ -73,3 +73,8 @@ class Reviews(unittest.TestCase):
         value["records"][0]["timeMs"] = 1000
         self.assertEqual(self.flush(value), 1)
         self.assertFalse(self.client.reviews)
+
+    def test_terminal_receipt_must_match_observed_gateway_close(self):
+        self.client.row["TerminalMS"] = 19999
+        self.assertEqual(self.flush(release()), 1)
+        self.assertFalse(self.client.reviews)

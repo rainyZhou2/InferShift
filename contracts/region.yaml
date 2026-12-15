@@ -133,7 +133,12 @@ paths:
   /v1/routing/resolutions:
     get:
       operationId: pendingExecutionReviews
-      description: Regional operator only. Returns unresolved attempts or an approved resolution by ID.
+      description: |
+        Regional operator only. Returns unresolved attempts or an approved resolution by ID.
+        An admitted generation may carry TerminalMS, the Unix millisecond timestamp
+        when the router finished its backend interaction. This does not establish
+        engine termination or KV release. Unified backends receive X-Request-ID,
+        X-InferShift-Plan and X-InferShift-Route from the admitted trace.
       parameters:
         - {name: id, in: query, schema: {type: string}}
         - {name: after, in: query, schema: {type: string}}

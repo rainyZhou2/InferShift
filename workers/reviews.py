@@ -43,6 +43,9 @@ def reviews(raw, normalized, key, fetch):
               and row["Class"] == traffic and row["Pool"] == pool and row["At"] < raw["watermark"])
         check(all(records[rid, event]["timeMs"] >= row["At"] * 1000
                   for event in ("gateway.terminal", "engine.kv_released")))
+        if "TerminalMS" in row:
+            check(type(row["TerminalMS"]) is int
+                  and row["TerminalMS"] == records[rid, "gateway.terminal"]["timeMs"])
         body = dict(RequestID=rid, TraceDigest=digest(row), ReleaseDigest=digest(binding),
                     Engine=proof(key, [binding, records[rid, "gateway.terminal"]]),
                     KV=proof(key, [binding, records[rid, "engine.kv_released"]]), Outcome="TERMINATED")

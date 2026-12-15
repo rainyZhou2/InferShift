@@ -91,6 +91,9 @@ func TestGrantAndNoReplay(t *testing.T) {
 	calls := atomic.Int64{}
 	p, g, s := regionalFixture(t, func(r *http.Request) (*http.Response, error) {
 		calls.Add(1)
+		if r.Header.Get(planHeader) != model.Hash("bound") || r.Header.Get("X-InferShift-Route") != "local/x/interactive" || r.Header.Get("X-Request-ID") != "first" {
+			t.Error("missing admitted request binding")
+		}
 		if r.Header.Get("Authorization") != "" {
 			t.Error("caller token leaked")
 		}
@@ -108,7 +111,7 @@ func TestGrantAndNoReplay(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	evidence, err := store.Get[record](t.Context(), p.db, "request/t/chat/first")
-	if err != nil || evidence.Trace.State != "HOLD" {
+	if err != nil || evidence.Trace.State != "HOLD" || evidence.Trace.TerminalMS != 100000 {
 		t.Fatal(err, evidence)
 	}
 }
