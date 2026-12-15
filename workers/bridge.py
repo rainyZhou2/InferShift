@@ -22,6 +22,8 @@ from workers.telemetry import check, load
 
 
 class Transport:
+    direct_attempts = True
+
     def __init__(self, endpoint, credentials, gateway, resolutions=False):
         self.endpoint = urlsplit(endpoint)
         check(self.endpoint.scheme == "https" and self.endpoint.hostname and not self.endpoint.username

@@ -173,7 +173,17 @@ func (p *Plane) reviews(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			value, err = p.resolve(ctx, q)
 		}
 	case "GET":
-		if id := r.URL.Query().Get("id"); id != "" {
+		query := r.URL.Query()
+		if query.Has("attempt") {
+			id := query.Get("attempt")
+			if len(query) != 1 || len(query["attempt"]) != 1 || !model.ID.MatchString(id) {
+				err = model.Fail(400, "invalid-id")
+			} else {
+				var row record
+				row, err = store.Get[record](ctx, p.db, "request/"+p.cfg.Domain+id)
+				value = row.Trace
+			}
+		} else if id := query.Get("id"); id != "" {
 			if !model.ID.MatchString(id) {
 				err = model.Fail(400, "invalid-id")
 			} else {

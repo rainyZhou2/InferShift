@@ -141,6 +141,7 @@ paths:
         X-InferShift-Plan and X-InferShift-Route from the admitted trace.
       parameters:
         - {name: id, in: query, schema: {type: string}}
+        - {name: attempt, in: query, description: Return the current trace for one request. Mutually exclusive with id and after., schema: {$ref: '#/components/schemas/ID'}}
         - {name: after, in: query, schema: {type: string}}
       responses:
         '200': {description: Pending page or single resolution}

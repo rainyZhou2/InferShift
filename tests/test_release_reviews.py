@@ -78,3 +78,34 @@ class Reviews(unittest.TestCase):
         self.client.row["TerminalMS"] = 19999
         self.assertEqual(self.flush(release()), 1)
         self.assertFalse(self.client.reviews)
+
+    def test_targeted_readback_does_not_scan_completed_history(self):
+        from workers.reviews import attempts
+        called = []
+        def fetch(path):
+            called.append(path)
+            return self.client.row
+        rows = attempts(["r1"], fetch)
+        self.assertEqual(rows, [self.client.row])
+        self.assertEqual(called, ["/v1/routing/resolutions?attempt=r1"])
+        for ids in (["../bad"], ["r1", "r1"], ["other"], []):
+            with self.assertRaises(ValueError):
+                attempts(ids, fetch)
+
+    def test_readback_scopes_pending_tickets_without_resolving_unknowns(self):
+        from workers.recovery_readback import read_holds, read_pending
+        pending = dict(Route="gw/pool/chat", Plan=Operator.plan, GrantID="stop", Since=10,
+                       Tickets=["r1"], Active=1)
+        def gw(path, body):
+            self.assertEqual((path, body), ("/internal/pending", {"Route": pending["Route"]}))
+            return pending
+        self.assertEqual(read_pending(pending["Route"], gw), pending)
+        def operator(path):
+            self.assertEqual(path, "/v1/routing/resolutions?attempt=r1")
+            return self.client.row
+        self.assertEqual(read_holds(pending, operator), [self.client.row])
+        for change in (dict(State="STARTING"), dict(Pool="other"),dict(Plan="sha256:"+"b"*64)):
+            with self.assertRaises(ValueError):
+                read_holds(pending, lambda path: dict(self.client.row, **change))
+        with self.assertRaises(ValueError):
+            read_holds(dict(pending, Active=2), operator)
